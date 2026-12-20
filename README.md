@@ -2,7 +2,9 @@
 
 Pass work between coding agents using Markdown files that you review.
 The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
-[日本語ガイド](README.ja.md) · MIT · 0.2.0
+[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.2.0
+
+The detailed Japanese guide covers installation, copy-ready prompts for Muse, Claude Code and Codex, and shared-memory workflows.
 
 ## Try a handoff
 

@@ -1,5 +1,9 @@
 # AI Brain CLI 0.2.0
 
+**[詳しい導入・活用ガイド（プロンプト付き）](docs/AI-Brain-CLI-guide-v0.2.0-ja.md)**
+
+Muse → Claude Code → Codex の使い方、OS別の導入手順、AIへの指示文をまとめています。MarkdownをそのままAIに渡して導入を依頼できます。
+
 AIの引き継ぎと失敗事例をMarkdownで管理します。Python 3.11以上の仮想環境で
 ソースのルートから以下を実行してください。CLIのヘルプは主に日本語です。
 
