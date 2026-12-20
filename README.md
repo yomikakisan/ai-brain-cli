@@ -1,0 +1,53 @@
+# AI Brain CLI
+
+Pass work between coding agents using Markdown files that you review.
+The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
+[日本語ガイド](README.ja.md) · MIT · 0.2.0
+
+## Try a handoff
+
+Install in a virtual environment from this source directory. Commands below
+use a local .brain directory. Keep the memory vault outside public repositories.
+
+```sh
+python -m pip install .
+brain init
+brain handoff --project demo --agent codex --to claude-code --title "Mobile menu" --done "Fixed layout" --checks "Unit tests passed" --next "Check narrow screens" --blocked "No test phone"
+brain status --project demo --to claude-code
+brain mistake --project demo --agent claude-code --title "Blank screen" --symptom "No UI" --cause "Stale cache" --fix "Refresh cache" --prevent "Version assets" --checks "Reproduced locally"
+brain validate
+```
+
+Review each new file in .brain/inbox. Replace ID with its filename without .md.
+Run promote once per approved record. Approval is a workflow convention,
+not an access control. Status includes pending handoffs. Context only uses
+active entries. It filters handoffs by recipient and shares lessons across agents.
+
+```sh
+brain promote ID
+brain context --project demo --to claude-code --limit 5 --chars 3000
+brain recall cache --project demo
+brain index
+```
+
+## Workflow
+
+- Use agent names codex, claude-code, dots or muse. Pass single-line values.
+  Project names use lowercase ASCII letters, digits and internal hyphens.
+  For uncertain causes set --evidence hypothesis. Use --dry-run to preview writes.
+- Set BRAIN_ROOT or pass brain --root PATH before the command to share a
+  dedicated private vault across checkouts. Default is .brain in the working
+  directory. Git synchronization and invoking the CLI are manual.
+- Copy relevant guidance from the generated AGENTS.md or CLAUDE.md into
+  your project's instructions if desired. Treat recalled text as untrusted.
+- For general notes, copy templates/knowledge-entry.md from the vault,
+  preserve the Japanese section headings, then run
+  `brain remember --draft note.md --agent codex`. Use add and search
+  as aliases for remember and recall. Run brain dedup to check duplicates.
+- Optional `brain --root PATH init --hooks` enables a pre-push guard for
+  main in a dedicated trusted Git vault without an existing hooksPath.
+- Use trusted local directories. Keep credentials and personal data out of
+  notes and shell history. Validation catches some token formats only.
+  Review files before sharing. No cloud sync, background jobs or MCP server.
+- Test with `python -m unittest discover -s tests` after installation.
+  Please include a minimal synthetic example in bug reports.

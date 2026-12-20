@@ -1,0 +1,9 @@
+#!/bin/sh
+# main への直接 push を止める（仕様書13章）。main への反映は GitHub の PR で行う。
+while read local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "止めました：main へ直接 push できません。作業ブランチに push して PR を出してください。" >&2
+    exit 1
+  fi
+done
+exit 0

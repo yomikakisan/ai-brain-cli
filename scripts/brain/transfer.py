@@ -1,0 +1,89 @@
+"""Project-scoped handoffs and lessons with a human review step."""
+from datetime import datetime, timezone
+from . import checks, commands, schema
+from .entry import sections
+
+COMMANDS = ("handoff", "mistake", "context", "status")
+
+
+def register(sub):
+    for name in COMMANDS:
+        parser = sub.add_parser(name)
+        parser.add_argument("--project", required=True)
+        if name in ("context", "status"):
+            parser.add_argument("--to", choices=schema.AGENTS)
+            parser.add_argument("--limit", type=int, default=5)
+            if name == "context":
+                parser.add_argument("--chars", type=int, default=3000)
+            continue
+        parser.add_argument("--agent", required=True, choices=schema.AGENTS)
+        parser.add_argument("--title", required=True)
+        parser.add_argument("--dry-run", action="store_true")
+        parser.add_argument("--evidence", choices=["observed", "tested", "hypothesis"],
+                            default="observed")
+        if name == "handoff":
+            parser.add_argument("--to", required=True, choices=schema.AGENTS)
+            parser.add_argument("--done", required=True)
+            parser.add_argument("--next", required=True)
+            parser.add_argument("--blocked")
+            parser.add_argument("--checks", required=True)
+        else:
+            for key in ("symptom", "cause", "fix", "prevent", "checks"):
+                parser.add_argument("--" + key, required=True)
+
+
+def record(args, root, today, out):
+    handoff = args.cmd == "handoff"
+    tags = ["handoff", "to-" + args.to] if handoff else ["mistake"]
+    tags.append("utc-" + datetime.now(timezone.utc).isoformat())
+    meta = dict(title=args.title, project=args.project, agent=args.agent,
+                type="workflow" if handoff else "lesson", category="development",
+                evidence=args.evidence, tags=tags, sources=[], related=[])
+    if handoff:
+        fields = [args.done, f"{args.agent} -> {args.to}", args.checks,
+                  args.next, args.blocked or "No blocker reported"]
+    else:
+        meta["outcome"] = "failure"
+        fields = [args.symptom, args.cause, args.checks, args.fix, args.prevent]
+    if any(not x.strip() or len(x.splitlines()) != 1 for x in [args.title, *fields]):
+        raise commands.BrainError("Use non-empty single-line values")
+    body = f"# {args.title}\n" + "".join(
+        f"\n## {heading}\n{value}\n" for heading, value in zip(schema.SECTIONS, fields))
+    commands.add_record(root, meta, body, today, args.dry_run, out)
+
+
+def run(args, root, today, out):
+    if not schema.PROJECT_RE.fullmatch(args.project):
+        raise commands.BrainError("Invalid project slug")
+    if args.cmd in ("handoff", "mistake"):
+        return record(args, root, today, out)
+    if args.limit < 1 or getattr(args, "chars", 1) < 1:
+        raise commands.BrainError("Expected a positive limit")
+    rows = []
+    for status in (["candidate", "active"] if args.cmd == "status" else ["active"]):
+        hits = commands.search(root, [], status=status, project=args.project, limit=None)
+        hits.sort(key=lambda entry: (str(entry.meta.get("updated")), next((tag for tag in entry.meta.get("tags", []) if tag.startswith("utc-")), "")), reverse=True)
+        for item in hits:
+            if checks.validate_entry(item):
+                continue
+            tags = item.meta["tags"]
+            handoff = "handoff" in tags
+            if handoff and args.to and "to-" + args.to not in tags:
+                continue
+            if args.cmd == "status" and not handoff:
+                continue
+            kind = "handoff" if handoff else item.meta.get("outcome") or item.meta["type"]
+            header = (f"[{status} / {kind} / {item.meta['evidence']}] {item.meta['title']} "
+                      f"({item.id})")
+            values = sections(item.body)
+            if handoff:
+                labels = ["Done", "Route", "Checks", "Next", "Blockers"]
+            elif kind == "failure":
+                labels = ["Symptom", "Cause", "Checks", "Fix", "Prevention"]
+            else:
+                labels = ["Summary", "Background", "Evidence", "Usage", "Notes"]
+            rows.append(header + "\n" + "\n".join(
+                f"{label}: {values[key].strip()}" for label, key in zip(labels, schema.SECTIONS)))
+    result = "\n\n".join(rows[:args.limit]) or "No matching records."
+    budget = getattr(args, "chars", len(result))
+    out(result if len(result) <= budget else result[:budget-1] + "…")
