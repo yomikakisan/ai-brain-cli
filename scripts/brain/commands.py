@@ -8,7 +8,7 @@ import subprocess
 from datetime import date
 from pathlib import Path
 
-from . import checks
+from . import checks, skills
 from . import schema as s
 from .entry import Entry, ParseError, dump_text, load_all, parse_text, read_text, summary, summary_line
 
@@ -171,7 +171,7 @@ def add_record(root, meta, body, today, dry_run, out):
 
 # ---- promote ----
 
-def cmd_promote(root: Path, entry_id: str, today: date, dry_run: bool, out) -> Path:
+def cmd_promote(root: Path, entry_id: str, today: date, dry_run: bool, out, skill=None) -> Path:
     if not s.ID_RE.fullmatch(entry_id):
         raise BrainError("Invalid entry ID")
     src = root / "inbox" / f"{entry_id}.md"
@@ -182,6 +182,12 @@ def cmd_promote(root: Path, entry_id: str, today: date, dry_run: bool, out) -> P
         raise BrainError(f"{entry_id} の status が candidate ではありません（{meta.get('status')!r}）")
     if checks.validate_meta(meta) or meta["id"] != entry_id:
         raise BrainError("Invalid metadata")
+    # Selection requires an explicit reviewer action, never a draft tag.
+    meta["tags"] = [t for t in meta["tags"] if not t.startswith("skill=")]
+    if skill is not None:
+        if not s.PROJECT_RE.fullmatch(skill) or len(skill) > 64 or meta["evidence"] == "hypothesis":
+            raise BrainError("Expected a valid skill slug and non-hypothetical evidence")
+        meta["tags"].append("skill=" + skill)
     meta["status"] = "active"
     meta["updated"] = today
     text = dump_text(meta, body)
@@ -193,12 +199,14 @@ def cmd_promote(root: Path, entry_id: str, today: date, dry_run: bool, out) -> P
         errors.append(f"{rel} がすでにあります")
     if errors:
         raise BrainError(["昇格しませんでした:"] + [f"  - {x}" for x in errors])
+    changes = skills.plan(root, entry) if skill else {}
     if dry_run:
         out(f"[dry-run] 移動: inbox/{entry_id}.md → {rel}（status: active）")
     else:
         _write(entry.path, text)
         src.unlink()
         out(f"移動: inbox/{entry_id}.md → {rel}（status: active）")
+    skills.apply(changes, dry_run, out)
     return entry.path
 
 

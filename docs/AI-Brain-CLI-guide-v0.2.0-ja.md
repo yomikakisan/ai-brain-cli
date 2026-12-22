@@ -310,3 +310,27 @@ README: https://github.com/yomikakisan/ai-brain-cli/blob/v0.2.0/README.ja.md
 不具合・改善提案: https://github.com/yomikakisan/ai-brain-cli/issues
 
 このガイドはAI Brain CLI v0.2.0向けです。気に入ったらGitHubでStarをいただけると嬉しいです。
+
+## 0.4.0 の追加機能
+
+作業リポジトリ内で `brain handoff` を実行すると、HEADの完全なハッシュ、
+ブランチ名、未追跡ファイルを含む変更の有無を既存のタグ欄に記録します。
+保存庫は変更判定から除外し、差分本体は保存しません。
+status と context では先頭12桁を表示します。ブランチ名を共有したくない場合は
+`--no-git` を追加してください。Git未導入、初回コミット前、取得失敗時も引き継げます。
+
+内容を確認し、IDを実際の候補IDに置き換えて実行します。
+
+```sh
+brain promote ID --skill ui-review --dry-run
+brain promote ID --skill ui-review
+```
+
+通常の承認ではスキル化せず、仮説は選択できません。名前は英小文字と数字を
+ハイフンで区切った64文字以内です。保存庫の skills/ui-review/SKILL.md を
+AIに明示的に参照させてください。既存の手順書は保持するため、必要なら
+references.md へのリンクを追記します。グローバルにはインストールしません。
+
+承認済みメモは tags に `skill=ui-review` を追加・削除して選別できます。
+編集や廃止、書き込み中断後は `brain skills sync --dry-run` で確認し、
+`brain skills sync` で参照一覧を再生成します。自動生成された一覧の直接編集は避けてください。
