@@ -7,7 +7,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from . import commands as c, transfer
+from . import commands as c, transfer, skills
 from .entry import ParseError
 from . import schema as s
 
@@ -51,6 +51,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("promote", help="candidate を active にして昇格先へ移す")
     sp.add_argument("id")
     sp.add_argument("--dry-run", action="store_true")
+    sp.add_argument("--skill", help="Include this record in a named skill")
+    sp = sub.add_parser("skills", help="Refresh selected skill references")
+    sp.add_argument("action", choices=["sync"])
+    sp.add_argument("--dry-run", action="store_true")
     return p
 
 
@@ -87,7 +91,9 @@ def main(argv: list[str] | None = None, out=None) -> int:
         elif args.cmd == "index":
             c.cmd_index(root, args.dry_run, out)
         elif args.cmd == "promote":
-            c.cmd_promote(root, args.id, today, args.dry_run, out)
+            c.cmd_promote(root, args.id, today, args.dry_run, out, args.skill)
+        elif args.cmd == "skills":
+            skills.apply(skills.plan(root), args.dry_run, out)
     except (OSError, ValueError, ParseError) as error:
         out(str(error))
         return 1

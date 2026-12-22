@@ -2,7 +2,7 @@
 
 Pass work between coding agents using Markdown files that you review.
 The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
-[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.2.0
+[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.4.0
 
 The detailed Japanese guide covers installation, copy-ready prompts for Muse, Claude Code and Codex, and shared-memory workflows.
 
@@ -53,3 +53,24 @@ brain index
   Review files before sharing. No cloud sync, background jobs or MCP server.
 - Test with `python -m unittest discover -s tests` after installation.
   Please include a minimal synthetic example in bug reports.
+
+## Git and skills (0.4.0)
+
+Run `brain handoff` inside the project checkout. It records full HEAD,
+branch (empty on detached HEAD) and dirty state, including untracked files
+outside the vault, as optional tags. Status and context show 12 hex digits.
+No diff or file content is saved. Use `--no-git` for sensitive branch names.
+Missing Git, unborn HEAD or probe failures skip this metadata.
+
+After reviewing a candidate, use `brain promote ID --skill ui-review`
+to approve and select it in one step. Plain promote leaves it unselected.
+Hypotheses cannot be selected. Use lowercase words or digits separated by
+hyphens (64 characters max). Preview with `--dry-run`.
+The vault gets skills/ui-review/SKILL.md and a generated references.md.
+Existing instructions are preserved. Link references.md from custom guides.
+Point your agent to the guide explicitly. No global installation is performed.
+
+For existing active notes, add or remove the `skill=ui-review` tag manually,
+then run `brain skills sync --dry-run` and `brain skills sync`. Repeat sync
+after edits, deprecation or interrupted writes. Only edit source notes, not
+generated references. Both features use the v0.2 tags format.

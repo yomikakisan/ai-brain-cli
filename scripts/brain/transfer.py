@@ -1,6 +1,6 @@
 """Project-scoped handoffs and lessons with a human review step."""
 from datetime import datetime, timezone
-from . import checks, commands, schema
+from . import checks, commands, schema, gitinfo
 from .entry import sections
 
 COMMANDS = ("handoff", "mistake", "context", "status")
@@ -23,6 +23,7 @@ def register(sub):
                             default="observed")
         if name == "handoff":
             parser.add_argument("--to", required=True, choices=schema.AGENTS)
+            parser.add_argument("--no-git", action="store_true")
             parser.add_argument("--done", required=True)
             parser.add_argument("--next", required=True)
             parser.add_argument("--blocked")
@@ -40,6 +41,8 @@ def record(args, root, today, out):
                 type="workflow" if handoff else "lesson", category="development",
                 evidence=args.evidence, tags=tags, sources=[], related=[])
     if handoff:
+        if not args.no_git:
+            tags.extend(gitinfo.snapshot(root))
         fields = [args.done, f"{args.agent} -> {args.to}", args.checks,
                   args.next, args.blocked or "No blocker reported"]
     else:
@@ -75,6 +78,8 @@ def run(args, root, today, out):
             kind = "handoff" if handoff else item.meta.get("outcome") or item.meta["type"]
             header = (f"[{status} / {kind} / {item.meta['evidence']}] {item.meta['title']} "
                       f"({item.id})")
+            if handoff:
+                header += gitinfo.display(tags)
             values = sections(item.body)
             if handoff:
                 labels = ["Done", "Route", "Checks", "Next", "Blockers"]
