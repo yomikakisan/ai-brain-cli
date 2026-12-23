@@ -130,7 +130,8 @@ brain status --project demo --learning
 
 Use one task ID per real task. Begin with the same ID and goal to resume; the
 recipient can change. It shows the selected lessons and the newest approved
-project handoff for the selected recipient. A handoff seen by a finished
+project handoff for each sender/recipient route, filtered by the selected
+recipient. A handoff seen by a finished
 assigned task is shown as a received title to other tasks; a task that saw it
 can reread its contents. Unassigned tasks do not mark handoffs as received.
 
@@ -142,13 +143,15 @@ unassessed. Repeated IDs count once per completed task. A completed task
 cannot be overwritten; repeating the same finish is safe.
 If a genuinely new candidate was recorded with remember, optionally attach
 one unapproved ID with `--candidate ID`. This never promotes it or changes
-the focus list. Review with slim after work; do not add a note simply to fill
+the focus list. Duplicate candidate links are reported by validate, not blocked
+during work. Review with slim after work; do not add a note simply to fill
 the list. Both begin and finish support `--dry-run`.
 
 Each task is a separate `state/projects/PROJECT/tasks/TASK.json` file.
 The vault stores checks and concise evidence, not full conversations. Common
 lesson counts aggregate completed tasks across projects; individual counts
-use the current project. The counts are self-reported observations, not
+use the current project. Begin/finish read only their project's task files;
+use status --learning for the global common counts. The counts are self-reported observations, not
 objective productivity measurements. `validate` checks task data and
 recovery covers interrupted writes. No model invocation or background loop.
 

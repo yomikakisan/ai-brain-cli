@@ -86,17 +86,17 @@ def validate_record(value):
     return value
 
 
-def load_tasks(root):
-    """One file per task; no global counter is written or merged."""
+def load_tasks(root, project=None):
+    """Read one project for work, all projects only for global inspection."""
     base = root / "state" / "projects"
     for directory in (base.parent, base):
         if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
             raise ValueError("Unsafe task directory")
     result = defaultdict(dict)
-    linked_candidates = set()
     if not base.exists():
         return result
-    for project in sorted(base.iterdir()):
+    directories = sorted(base.iterdir()) if project is None else [base / focus.project_slug(project)]
+    for project in directories:
         if project.is_symlink():
             raise ValueError("Unsafe project directory")
         if not project.is_dir():
@@ -115,26 +115,29 @@ def load_tasks(root):
                 if checks.scan_secrets(detail):
                     detail = "possible secret in task data"
                 raise ValueError(f"Invalid task: {project.name}/{file.stem}: {detail}") from exc
-            candidate = value["candidate"]
-            if candidate is not None:
-                if candidate in linked_candidates:
-                    raise ValueError("Candidate already linked to multiple tasks: " + candidate)
-                linked_candidates.add(candidate)
             result[project.name][file.stem] = value
     return result
 
 
 def validate(root):
     try:
-        load_tasks(root)
+        states = load_tasks(root)
     except (OSError, ValueError) as exc:
         return [str(exc)]
-    return []
+    seen, duplicates = set(), set()
+    for group in states.values():
+        for task in group.values():
+            candidate = task["candidate"]
+            if candidate is not None:
+                if candidate in seen:
+                    duplicates.add(candidate)
+                seen.add(candidate)
+    return ["Candidate already linked to multiple tasks: " + ident for ident in sorted(duplicates)]
 
 
-def usage(root, project):
+def usage(root, project, scoped_tasks=None):
     local, common = defaultdict(lambda: [0, 0, 0, 0]), defaultdict(lambda: [0, 0, 0, 0])
-    states = load_tasks(root)
+    states = load_tasks(root) if scoped_tasks is None else scoped_tasks
     for scope, tasks in states.items():
         for task in tasks.values():
             if task["status"] != "finished":
@@ -147,7 +150,8 @@ def usage(root, project):
                 if scope == project:
                     local[ident][0] += 1
                     local[ident][index] += 1
-    return local, common
+    # Do not present a project-only subtotal as the global common count.
+    return local, common if scoped_tasks is None else None
 
 
 def safe_record(root, entry):
@@ -174,8 +178,23 @@ def handoff_valid(root, entry, project, recipient=None):
             and (recipient is None or "to-" + recipient in entry.meta["tags"]))
 
 
+def latest_handoffs(root, entries, project, recipient=None):
+    latest = {}
+    for entry in entries:
+        if not handoff_valid(root, entry, project, recipient):
+            continue
+        route = transfer.handoff_route(entry)
+        if route is not None and (route not in latest or
+                transfer.recorded_order(entry) > transfer.recorded_order(latest[route])):
+            latest[route] = entry
+    return sorted(latest.values(), key=lambda entry: (
+        str(entry.meta["updated"]),
+        next((t for t in entry.meta["tags"] if t.startswith("utc-")), ""),
+        entry.id), reverse=True)
+
+
 def show_handoff(entry, out):
-    out("Handoff: " + entry.id)
+    out("Handoff: " + entry.id + " | " + " ".join(entry.meta["title"].split()))
     values = sections(entry.body)
     for label, key in zip(("Done", "Route", "Checks", "Next", "Blockers"), schema.SECTIONS):
         out(f"{label}: {values[key]}")
@@ -190,19 +209,16 @@ def store(root, project, task, value, dry, out):
 def begin(args, root, today, tasks, records, out):
     project, task = args.project, args.task
     project_tasks = tasks[project]
-    focus_states = focus.load_states(root)
+    focus_states = focus.load_states(root, project)
     goal = line(args.goal)
     old = project_tasks.get(task)
     if old is not None and old["goal"] != goal:
         raise ValueError("Task already exists with different goal")
     if old is not None and old["status"] == "finished":
-        focus.render(root, focus_states, records, project, out)
+        focus.render(root, focus_states, records, project, out, usage(root, project, tasks))
         out("Task already finished: " + task)
-        for ident in reversed(old["handoffs"]):
-            entry = records.get(ident)
-            if handoff_valid(root, entry, project):
-                show_handoff(entry, out)
-                break
+        for entry in latest_handoffs(root, (records.get(ident) for ident in old["handoffs"]), project):
+            show_handoff(entry, out)
         return
     value = dict(old) if old else dict(
         schema_version=1, goal=goal, to=args.to, status="started", started_on=today.isoformat(),
@@ -211,22 +227,23 @@ def begin(args, root, today, tasks, records, out):
     if args.to is not None:
         value["to"] = args.to
     recipient = value["to"]
-    latest = max((entry for entry in records.values() if handoff_valid(root, entry, project, recipient)),
-                 key=transfer.recorded_order, default=None)
+    latest = latest_handoffs(root, records.values(), project, recipient)
     received = {ident for t in project_tasks.values()
                 if t["status"] == "finished" and t["to"] is not None
                 for ident in t["handoffs"]}
-    elsewhere = latest is not None and latest.id in received and latest.id not in value["handoffs"]
-    if latest is not None and not elsewhere and recipient is not None and latest.id not in value["handoffs"]:
-        value["handoffs"] = [*value["handoffs"], latest.id]
+    displayed = [(entry, entry.id in received and entry.id not in value["handoffs"])
+                 for entry in latest]
+    for entry, elsewhere in displayed:
+        if not elsewhere and recipient is not None and entry.id not in value["handoffs"]:
+            value["handoffs"] = [*value["handoffs"], entry.id]
     if value != old:
         store(root, project, task, value, args.dry_run, out)
-    focus.render(root, focus_states, records, project, out)
-    if latest is not None:
+    focus.render(root, focus_states, records, project, out, usage(root, project, tasks))
+    for entry, elsewhere in displayed:
         if elsewhere:
-            out("受け取り済みの引き継ぎ：" + " ".join(latest.meta["title"].split()))
+            out("受け取り済みの引き継ぎ：" + " ".join(entry.meta["title"].split()))
         else:
-            show_handoff(latest, out)
+            show_handoff(entry, out)
     out(("Preview: " if args.dry_run else "Task started: ") + task)
 
 
@@ -256,8 +273,6 @@ def finish(args, root, today, tasks, records, out):
         if candidate:
             if not scoped_record(root, records, candidate, project, "candidate"):
                 raise ValueError("Expected an in-scope unapproved candidate")
-            if any(t["candidate"] == candidate for group in tasks.values() for t in group.values()):
-                raise ValueError("Candidate already linked to a task")
         store(root, project, task, value, args.dry_run, out)
     out(("Preview: " if args.dry_run else "Task finished: ") + task)
     out("Candidate: " + candidate if candidate else "No candidate; nothing to add")
@@ -267,7 +282,7 @@ def finish(args, root, today, tasks, records, out):
 def run(args, root, today, out):
     task_path(root, args.project, args.task)
     with transaction.locked(root, args.dry_run):
-        tasks = load_tasks(root)
+        tasks = load_tasks(root, args.project)
         entries, _ = load_all(root)
         records = focus.record_map(entries)
         if args.action == "begin":

@@ -5,6 +5,8 @@ from unittest.mock import patch
 import contextlib
 import io
 import json
+import shutil
+import subprocess
 
 import test_brain as fixture
 from test_brain import LESSON, run, snapshot
@@ -63,6 +65,74 @@ class LoopTest(TestCase):
         [path] = set((self.root/"inbox").glob("*.md")) - before
         self.call("promote", path.stem)
         return path.stem
+
+    def test_multiple_senders_same_recipient_remain_visible_after_finish(self):
+        old = self.handoff("古いメニュー修正")
+        handoffs = []
+        for sender, title, done in (("dots","メニュー修正","途中"), ("claude-code","ログイン修正","途中です")):
+            before = set((self.root/"inbox").glob("*.md"))
+            self.call("handoff","--project","demo","--agent",sender,"--to","codex",
+                      "--title",title,"--done",done,"--checks","確認","--next","続き","--no-git")
+            [path] = set((self.root/"inbox").glob("*.md"))-before
+            self.call("promote",path.stem)
+            handoffs.append((path.stem,title))
+        out = self.begin("login",goal="ログイン")
+        self.assertNotIn(old,out)
+        for ident,title in handoffs:
+            self.assertIn("Handoff: "+ident,out)
+            self.assertIn(title,out)
+        self.finish("login")
+        out = self.begin("menu",goal="メニュー")
+        self.assertNotIn("古いメニュー修正",out)
+        for ident,title in handoffs:
+            self.assertIn("受け取り済みの引き継ぎ："+title,out)
+            self.assertNotIn("Handoff: "+ident,out)
+        out = self.begin("login",goal="ログイン")
+        for ident,_ in handoffs:
+            self.assertIn("Handoff: "+ident,out)
+
+    def test_cross_branch_duplicate_candidate_does_not_block_gamma(self):
+        if not shutil.which("git"):
+            self.skipTest("Git required for isolated branch merge")
+        candidate = self.note("Common candidate","null",approve=False)
+        def git(*args):
+            result = subprocess.run(["git","-C",str(self.root),"-c","user.name=Test",
+                                     "-c","user.email=test@example.com",*args],
+                                    capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+        git("init","-b","main")
+        git("add",".")
+        git("commit","-m","Candidate")
+        for branch,project in (("x","alpha"),("y","beta")):
+            git("checkout","-b",branch,"main")
+            self.begin("work",project)
+            self.finish("work",project,"--candidate",candidate)
+            git("add","state")
+            git("commit","-m",project)
+            git("checkout","main")
+        git("merge","--no-edit","x")
+        git("merge","--no-edit","y")
+        self.assertIn("Task started",self.begin("work","gamma"))
+        self.assertIn("Task finished",self.finish("work","gamma"))
+        error = self.call("validate",success=False)
+        self.assertIn("Candidate already linked",error)
+        self.assertIn(candidate,error)
+
+    def test_corrupt_unrelated_task_and_focus_do_not_get_read_on_begin_finish(self):
+        self.begin("work","alpha")
+        task = self.task("alpha","work")
+        task.write_text("{",encoding="utf8")
+        focus = self.root/"state"/"projects"/"alpha"/"focus.json"
+        focus.write_text("{",encoding="utf8")
+        original = Path.read_text
+        def guard(path,*args,**kwargs):
+            if path in (task,focus):
+                raise AssertionError("Unrelated project file was read")
+            return original(path,*args,**kwargs)
+        with patch.object(Path,"read_text",guard):
+            self.assertIn("Task started",self.begin("work","gamma"))
+            self.assertIn("Task finished",self.finish("work","gamma"))
+        self.assertIn("alpha",self.call("validate",success=False))
 
     def test_empty_loop_no_candidate_and_readonly_resume(self):
         before = snapshot(self.root)
@@ -129,7 +199,8 @@ class LoopTest(TestCase):
         self.assertIn("0/7",self.call("slim","--project","demo"))
         self.assertEqual(set(snapshot(self.root))-set(before),set())
         self.begin("two")
-        self.finish("two","demo","--candidate",candidate,success=False)
+        self.finish("two","demo","--candidate",candidate)
+        self.assertIn("Candidate already linked",self.call("validate",success=False))
 
     def test_handoff_title_survives_other_completion_and_own_resume(self):
         ident=self.handoff()
