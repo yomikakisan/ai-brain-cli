@@ -1,12 +1,51 @@
 # AI Brain CLI
 
-Pass work between coding agents using Markdown files that you review.
-The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
+**Humans and AI decide together, from one shared brain.**
+
+A local CLI that lets coding agents share handoffs and lessons from mistakes, in Markdown files that humans can review.
+
+The opening line and the six rules below guide the design. Version 0.4.0 does only part of this so far:
+see [what works today](#what-works-today) and [what is not built yet](#not-built-yet).
+
 [日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.4.0
 
-The detailed Japanese guide covers installation, copy-ready prompts for Muse, Claude Code and Codex, and shared-memory workflows.
+**Narrow it down**
+
+1. Keep at most 7 always-visible lessons per project.
+2. If a machine can enforce it, don't write it down. Make it a test or a setting.
+
+**Keep it in order**
+
+3. One in, one out.
+4. Review after every task, and drop unused items first.
+
+**Stay aligned**
+
+5. Humans and AI look at the same page. One item, one line.
+6. The AI makes a single proposal and says why. A human decides.
+
+## What works today
+
+- Record handoffs between agents and lessons from mistakes as Markdown.
+- Review and approve them yourself. The next agent reads approved records with `brain context`.
+- Sync the records and load them into an agent yourself. Neither happens automatically.
+
+The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
+
+## Not built yet
+
+None of these three works yet.
+
+- **The limit of 7:** it covers only the lessons that humans and AI always look at.
+  Handoffs and past records are not capped.
+- **The swap screen:** once a project has 7 lessons, finishing a task shows one new lesson beside them.
+  The AI proposes one to remove and says why. You accept the swap, pick a different one to remove, or leave the new lesson out.
+  Removed lessons are archived, not deleted.
+- **A count of how often each lesson helped:** a guide to which one to remove.
 
 ## Try a handoff
+
+The detailed Japanese guide covers installation, copy-ready prompts for Muse, Claude Code and Codex, and shared-memory workflows.
 
 Install in a virtual environment from this source directory. Commands below
 use a local .brain directory. Keep the memory vault outside public repositories.
