@@ -55,6 +55,21 @@ def record(args, root, today, out):
     commands.add_record(root, meta, body, today, args.dry_run, out)
 
 
+def handoff_route(entry):
+    """Canonical sender/recipient route for an actionable handoff."""
+    recipients = tuple(sorted(agent for agent in schema.AGENTS
+                              if "to-" + agent in entry.meta["tags"]))
+    if len(recipients) != 1:
+        return None
+    return (entry.meta["project"], entry.meta["agent"], recipients[0])
+
+
+def recorded_order(entry):
+    # Promotion changes updated, not the time the handoff was recorded.
+    timestamp = next((tag for tag in entry.meta["tags"] if tag.startswith("utc-")), "")
+    return (str(entry.meta["created"]), timestamp, entry.id)
+
+
 def run(args, root, today, out):
     if not schema.PROJECT_RE.fullmatch(args.project):
         raise commands.BrainError("Invalid project slug")
@@ -65,13 +80,23 @@ def run(args, root, today, out):
     rows = []
     for status in (["candidate", "active"] if args.cmd == "status" else ["active"]):
         hits = commands.search(root, [], status=status, project=args.project, limit=None)
+        hits = [item for item in hits if not checks.validate_entry(item)]
         hits.sort(key=lambda entry: (str(entry.meta.get("updated")), next((tag for tag in entry.meta.get("tags", []) if tag.startswith("utc-")), "")), reverse=True)
+        latest = {}
+        if args.cmd == "context":
+            for item in hits:
+                if "handoff" not in item.meta["tags"]:
+                    continue
+                route = handoff_route(item)
+                if route is not None and (route not in latest
+                        or recorded_order(item) > recorded_order(latest[route])):
+                    latest[route] = item
         for item in hits:
-            if checks.validate_entry(item):
-                continue
             tags = item.meta["tags"]
             handoff = "handoff" in tags
             if handoff and args.to and "to-" + args.to not in tags:
+                continue
+            if handoff and args.cmd == "context" and latest.get(handoff_route(item)) is not item:
                 continue
             if args.cmd == "status" and not handoff:
                 continue

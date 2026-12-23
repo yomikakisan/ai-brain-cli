@@ -254,8 +254,10 @@ def cmd_dedup(root: Path, out) -> bool:
 
 def search(root: Path, terms: list[str], status: str = "active", limit: int = 5,
            category: str | None = None, tag: str | None = None, project: str | None = None) -> list[Entry]:
+    from unicodedata import normalize
+
     entries, _ = load_all(root)
-    terms = [t.casefold() for t in terms if t.strip()]
+    terms = [normalize("NFKC", t).casefold() for t in terms if t.strip()]
     hits = []
     for e in entries:
         m = e.meta
@@ -266,11 +268,14 @@ def search(root: Path, terms: list[str], status: str = "active", limit: int = 5,
         if tag and tag not in (m.get("tags") or []):
             continue
         if project and m.get("project") != project:
-            continue
-        hay = " ".join(str(x) for x in (
+            shared = (m.get("project") is None and status == "active"
+                      and "handoff" not in (m.get("tags") or []))
+            if not shared:
+                continue
+        hay = normalize("NFKC", " ".join(str(x) for x in (
             m.get("title", ""), m.get("category", ""), " ".join(m.get("tags") or []),
             m.get("project") or "", e.body, m.get("updated", ""), m.get("status", ""),
-        )).casefold()
+        ))).casefold()
         if all(t in hay for t in terms):
             hits.append(e)
     hits.sort(key=lambda e: e.id)

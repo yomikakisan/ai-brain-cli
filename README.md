@@ -61,8 +61,14 @@ brain validate
 
 Review each new file in .brain/inbox. Replace ID with its filename without .md.
 Run promote once per approved record. Approval is a workflow convention,
-not an access control. Status includes pending handoffs. Context only uses
-active entries. It filters handoffs by recipient and shares lessons across agents.
+not an access control. Status keeps historical and pending handoffs. Context
+only uses active entries, shows the newest recorded handoff for each
+sender/recipient route, and filters handoffs by recipient when `--to` is set.
+A newer candidate does not supersede an approved handoff until promoted.
+Project-scoped context and recall also include active, project-neutral
+(`project: null`) knowledge, but never project-neutral handoffs or records
+scoped to another project. Recall matches all keywords after Unicode
+normalization (NFKC) and case folding; it does not translate or expand synonyms.
 
 ```sh
 brain promote ID
