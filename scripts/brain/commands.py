@@ -8,7 +8,7 @@ import subprocess
 from datetime import date
 from pathlib import Path
 
-from . import checks, skills, transaction
+from . import checks, skills, transaction, focus
 from . import schema as s
 from .entry import Entry, ParseError, dump_text, load_all, parse_text, read_text, summary, summary_line
 
@@ -230,6 +230,9 @@ def cmd_validate(root: Path, out) -> bool:
                      for n in checks.scan_secrets(text)]
     dup_errors, warnings = checks.dedup(entries)
     problems += dup_errors
+    focus_errors, focus_warnings = focus.validate(root, entries)
+    problems += focus_errors
+    warnings += focus_warnings
     for w in warnings:
         out(f"警告: {w}")
     for x in problems:

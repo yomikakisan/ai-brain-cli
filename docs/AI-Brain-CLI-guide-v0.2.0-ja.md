@@ -1,16 +1,16 @@
-# AI Brain CLI v0.4.1 導入・活用ガイド
+# AI Brain CLI v0.5.0 導入・活用ガイド
 
 Museでリサーチと案出し → Claude Codeで実装 → Codexでレビュー
 
 リポジトリ: https://github.com/yomikakisan/ai-brain-cli
-対象バージョン: https://github.com/yomikakisan/ai-brain-cli/releases/tag/v0.4.1
+対象バージョン: https://github.com/yomikakisan/ai-brain-cli/releases/tag/v0.5.0
 
 ## 1. まずAIに渡す
 
 このファイルをClaude CodeやCodexなど、ターミナルを操作できるAIに渡し、次のように指示してください。
 
 ```text
-このガイドに沿って、現在の開発環境にAI Brain CLI v0.4.1を導入してください。
+このガイドに沿って、現在の開発環境にAI Brain CLI v0.5.0を導入してください。
 公式リポジトリのREADMEを確認し、必要な環境、導入先、共通の記録保存先、プロジェクト名を整理してください。
 既存の設定や記録を消さずに初期設定を行い、brain validateで動作確認してください。
 私が普段使うAIごとの引き継ぎ方法も案内してください。
@@ -34,7 +34,7 @@ AIにコマンド操作を任せても、自分で以下の手順を実行して
 ```powershell
 git clone https://github.com/yomikakisan/ai-brain-cli.git
 cd ai-brain-cli
-git checkout v0.4.1
+git checkout v0.5.0
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install .
 .\.venv\Scripts\Activate.ps1
@@ -47,7 +47,7 @@ python -m venv .venv
 ```bash
 git clone https://github.com/yomikakisan/ai-brain-cli.git
 cd ai-brain-cli
-git checkout v0.4.1
+git checkout v0.5.0
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
@@ -301,19 +301,25 @@ Museなど、指示ファイルを自動で読み込めない環境には同じ�
 プロジェクト指定の `context` と `recall` は共通（`project: null`）の承認済み知見も含めますが、共通の引き継ぎや他プロジェクトの記録は含めません。
 `recall` は Unicode 正規化と大文字小文字の統一後のキーワード検索であり、翻訳や類義語検索はしません。
 
+0.5.0では `brain slim --project demo-game` で共通＋個別の常時参照を最大7件表示できます。
+作業前にslimを読み、`brain status --project demo-game --learning` で同じ一覧と引き継ぎを確認できます。
+選択・入れ替えはそのまま実行するとプレビュー、明示的な `--apply` は人が確認した場合だけ使います。
+導入・更新方法と具体例は [0.5.0のREADME](../README.ja.md#常時参照を7件に絞る050) を参照してください。
+従来のv0.4.1などで既存vaultを利用していた場合も、原本の移行は不要です。
+
 ## 8. Q&Aと注意点
 
 - AI Brain CLI自体の利用は無料です。各AIサービスの利用料金は別途必要です。
-- AI同士の自動起動・リアルタイム通信や自動Git同期はv0.4.1にはありません。
+- AI同士の自動起動・リアルタイム通信や自動Git同期はv0.5.0にはありません。
 - 機密情報の簡易検査は、一部の認証情報の形式を検出します。漏えい防止を保証するものではありません。
 - 承認は運用上の手順で、アクセス権限の制御ではありません。
 - トークン削減率や開発効率の改善率は未検証です。
 - コマンドに含まれる記録内容・ファイルパスは例です。実際に確認できた事実と自身の環境に置き換えてください。
 
-README: https://github.com/yomikakisan/ai-brain-cli/blob/v0.4.1/README.ja.md
+README: https://github.com/yomikakisan/ai-brain-cli/blob/v0.5.0/README.ja.md
 不具合・改善提案: https://github.com/yomikakisan/ai-brain-cli/issues
 
-このガイドはAI Brain CLI v0.4.1向けです。気に入ったらGitHubでStarをいただけると嬉しいです。
+このガイドはAI Brain CLI v0.5.0向けです。気に入ったらGitHubでStarをいただけると嬉しいです。
 
 ## 0.4.0 の追加機能
 

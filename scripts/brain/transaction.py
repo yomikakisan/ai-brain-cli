@@ -41,6 +41,8 @@ def _allowed(rel: str) -> bool:
     if len(p.parts) == 3 and p.parts[0] == "skills":
         return (len(p.parts[1]) <= 64 and bool(schema.PROJECT_RE.fullmatch(p.parts[1]))
                 and p.name in ("SKILL.md", "references.md"))
+    if len(p.parts) == 4 and p.parts[:2] == ("state", "projects"):
+        return bool(schema.PROJECT_RE.fullmatch(p.parts[2])) and p.name == "focus.json"
     parents = {"inbox", "prompts", "workflows", "decisions"}
     parents.update(f"knowledge/{c}" for c in schema.CATEGORIES)
     parents.update(f"lessons/{c}" for c in schema.OUTCOMES)

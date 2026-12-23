@@ -4,10 +4,10 @@
 
 A local CLI that lets coding agents share handoffs and lessons from mistakes, in Markdown files that humans can review.
 
-The opening line and the six rules below guide the design. Version 0.4.1 does only part of this so far:
+The opening line and the six rules below guide the design. Version 0.5.0 does only part of this so far:
 see [what works today](#what-works-today) and [what is not built yet](#not-built-yet).
 
-[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.4.1
+[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.5.0
 
 **Narrow it down**
 
@@ -28,17 +28,16 @@ see [what works today](#what-works-today) and [what is not built yet](#not-built
 
 - Record handoffs between agents and lessons from mistakes as Markdown.
 - Review and approve them yourself. The next agent reads approved records with `brain context`.
+- Select up to seven always-visible lessons per project with `brain slim`, including shared lessons.
 - Sync the records and load them into an agent yourself. Neither happens automatically.
 
 The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
 
 ## Not built yet
 
-None of these three works yet.
+Manual selection is available; the task-driven learning loop is not built yet.
 
-- **The limit of 7:** it covers only the lessons that humans and AI always look at.
-  Handoffs and past records are not capped.
-- **The swap screen:** once a project has 7 lessons, finishing a task shows one new lesson beside them.
+- **The task-driven swap screen:** once a project has 7 lessons, finishing a task shows one new lesson beside them.
   The AI proposes one to remove and says why. You accept the swap, pick a different one to remove, or leave the new lesson out.
   Removed lessons are archived, not deleted.
 - **A count of how often each lesson helped:** a guide to which one to remove.
@@ -78,6 +77,46 @@ brain context --project demo --to claude-code --limit 5 --chars 3000
 brain recall cache --project demo
 brain index
 ```
+
+## Select seven lessons (0.5.0)
+
+Before work, run `brain slim --project demo` to see the selected lessons,
+then use `brain context` for handoffs and additional knowledge as needed.
+
+```sh
+brain slim --project demo
+brain status --project demo --learning
+brain slim --project demo --add ID                   # preview only
+brain slim --project demo --add ID --apply           # human-reviewed choice
+brain slim --project demo --add NEW --remove OLD     # preview a swap
+brain slim --project demo --add NEW --remove OLD --apply
+brain slim --project demo --remove ID --apply       # unpin, preserve the note
+```
+
+Select only approved records (`brain promote` first), not hypotheses or handoffs.
+Use `--project common` for shared records with `project: null`. Common records
+appear first in every project's list; unique common plus local records never
+exceed seven. The common list may affect all projects, so a proposed change is
+checked against existing lists. Unpin a local record from its own project;
+change a common selection only explicitly through the common project.
+Handoffs, past records, and search are not capped by these seven slots.
+
+Without `--apply`, changes are previews only (equivalent to `--dry-run`).
+The user should review the exact IDs, reasons and preview before applying.
+This is a workflow convention, not access control. 0.5 does not yet store
+approval proposals, usage counts, automatic learning, or archive/restore:
+unpinning leaves the original searchable. Review after each real task yourself.
+`status --learning` shows the same selection followed by one-line handoffs;
+the existing default status and context are unchanged.
+
+The selection is stored in `state/projects/PROJECT/focus.json` in the private
+vault. Missing files mean an empty list. Each row stores the approved
+record's byte hash. A missing/invalid record is shown as `使えません`, or
+an edited record as `要再承認`; remove it or review and select it again
+(`--add ID --remove ID --apply`). Neither warning alone stops other operations.
+`brain validate` checks the focus format and seven-item limit. Older vaults
+require no note migration. Existing generated instruction files are never
+overwritten by init: add the slim command to your agent instructions yourself.
 
 ## Workflow
 
@@ -124,7 +163,7 @@ generated references. Both features use the v0.2 tags format.
 
 ## Recover interrupted file changes
 
-Promotion and generated skill updates now share a transaction. If an ordinary
+Promotion, generated skill updates and focus selection use the same recoverable transaction. If an ordinary
 write error occurs, the CLI restores the previous files without changing the
 candidate or selected references. If interrupted before completion, do not
 continue writing to that vault; preview a rollback and then explicitly apply it:
