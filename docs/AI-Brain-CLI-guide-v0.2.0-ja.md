@@ -1,16 +1,16 @@
-# AI Brain CLI v0.2.0 導入・活用ガイド
+# AI Brain CLI v0.4.1 導入・活用ガイド
 
 Museでリサーチと案出し → Claude Codeで実装 → Codexでレビュー
 
 リポジトリ: https://github.com/yomikakisan/ai-brain-cli
-対象バージョン: https://github.com/yomikakisan/ai-brain-cli/releases/tag/v0.2.0
+対象バージョン: https://github.com/yomikakisan/ai-brain-cli/releases/tag/v0.4.1
 
 ## 1. まずAIに渡す
 
 このファイルをClaude CodeやCodexなど、ターミナルを操作できるAIに渡し、次のように指示してください。
 
 ```text
-このガイドに沿って、現在の開発環境にAI Brain CLI v0.2.0を導入してください。
+このガイドに沿って、現在の開発環境にAI Brain CLI v0.4.1を導入してください。
 公式リポジトリのREADMEを確認し、必要な環境、導入先、共通の記録保存先、プロジェクト名を整理してください。
 既存の設定や記録を消さずに初期設定を行い、brain validateで動作確認してください。
 私が普段使うAIごとの引き継ぎ方法も案内してください。
@@ -34,7 +34,7 @@ AIにコマンド操作を任せても、自分で以下の手順を実行して
 ```powershell
 git clone https://github.com/yomikakisan/ai-brain-cli.git
 cd ai-brain-cli
-git checkout v0.2.0
+git checkout v0.4.1
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install .
 .\.venv\Scripts\Activate.ps1
@@ -47,7 +47,7 @@ python -m venv .venv
 ```bash
 git clone https://github.com/yomikakisan/ai-brain-cli.git
 cd ai-brain-cli
-git checkout v0.2.0
+git checkout v0.4.1
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
@@ -297,22 +297,23 @@ Museなど、指示ファイルを自動で読み込めない環境には同じ�
 
 `brain context` の標準設定は最大5件・合計3,000文字です。必要に応じて `--limit` と `--chars` を指定できます。
 承認済みの引き継ぎは送信元・宛先ごとに記録時点が最新の1件だけを表示し、過去や未承認の引き継ぎは `brain status` で確認します。
+表示順は引き継ぎ、プロジェクト固有の教訓、共通知見です。各グループ内では新しい順で、上限を適用する前に優先順位をそろえます。
 プロジェクト指定の `context` と `recall` は共通（`project: null`）の承認済み知見も含めますが、共通の引き継ぎや他プロジェクトの記録は含めません。
 `recall` は Unicode 正規化と大文字小文字の統一後のキーワード検索であり、翻訳や類義語検索はしません。
 
 ## 8. Q&Aと注意点
 
 - AI Brain CLI自体の利用は無料です。各AIサービスの利用料金は別途必要です。
-- AI同士の自動起動・リアルタイム通信や自動Git同期はv0.2.0にはありません。
+- AI同士の自動起動・リアルタイム通信や自動Git同期はv0.4.1にはありません。
 - 機密情報の簡易検査は、一部の認証情報の形式を検出します。漏えい防止を保証するものではありません。
 - 承認は運用上の手順で、アクセス権限の制御ではありません。
 - トークン削減率や開発効率の改善率は未検証です。
 - コマンドに含まれる記録内容・ファイルパスは例です。実際に確認できた事実と自身の環境に置き換えてください。
 
-README: https://github.com/yomikakisan/ai-brain-cli/blob/v0.2.0/README.ja.md
+README: https://github.com/yomikakisan/ai-brain-cli/blob/v0.4.1/README.ja.md
 不具合・改善提案: https://github.com/yomikakisan/ai-brain-cli/issues
 
-このガイドはAI Brain CLI v0.2.0向けです。気に入ったらGitHubでStarをいただけると嬉しいです。
+このガイドはAI Brain CLI v0.4.1向けです。気に入ったらGitHubでStarをいただけると嬉しいです。
 
 ## 0.4.0 の追加機能
 
@@ -337,3 +338,7 @@ references.md へのリンクを追記します。グローバルにはインス
 承認済みメモは tags に `skill=ui-review` を追加・削除して選別できます。
 編集や廃止、書き込み中断後は `brain skills sync --dry-run` で確認し、
 `brain skills sync` で参照一覧を再生成します。自動生成された一覧の直接編集は避けてください。
+
+## 0.4.1 の修正
+
+承認・Skill参照の更新が中断された場合の復旧、共通知見の検索、引き継ぎの優先表示、Unicodeの表記揺れへの対応を改善しました。形式は変わりません。復旧手順と注意点は [README](../README.ja.md#昇格スキル更新の中断から復旧する) を参照してください。
