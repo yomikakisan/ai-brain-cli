@@ -233,6 +233,8 @@ def cmd_validate(root: Path, out) -> bool:
     focus_errors, focus_warnings = focus.validate(root, entries)
     problems += focus_errors
     warnings += focus_warnings
+    from . import loop
+    problems += loop.validate(root)
     for w in warnings:
         out(f"警告: {w}")
     for x in problems:

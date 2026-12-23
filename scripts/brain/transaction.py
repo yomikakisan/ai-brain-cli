@@ -43,6 +43,9 @@ def _allowed(rel: str) -> bool:
                 and p.name in ("SKILL.md", "references.md"))
     if len(p.parts) == 4 and p.parts[:2] == ("state", "projects"):
         return bool(schema.PROJECT_RE.fullmatch(p.parts[2])) and p.name == "focus.json"
+    if len(p.parts) == 5 and p.parts[:2] == ("state", "projects") and p.parts[3] == "tasks":
+        return (bool(schema.PROJECT_RE.fullmatch(p.parts[2])) and p.parts[2] != "common"
+                and p.suffix == ".json" and bool(schema.PROJECT_RE.fullmatch(p.stem)))
     parents = {"inbox", "prompts", "workflows", "decisions"}
     parents.update(f"knowledge/{c}" for c in schema.CATEGORIES)
     parents.update(f"lessons/{c}" for c in schema.OUTCOMES)

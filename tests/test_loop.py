@@ -1,0 +1,225 @@
+"""Task recording and real-use counts, with disposable test vaults."""
+from pathlib import Path
+from unittest import TestCase
+from unittest.mock import patch
+import contextlib
+import io
+import json
+
+import test_brain as fixture
+from test_brain import LESSON, run, snapshot
+
+
+class LoopTest(TestCase):
+    setUp = fixture.BrainTest.setUp
+    tearDown = fixture.BrainTest.tearDown
+    write = fixture.BrainTest.write
+
+    def call(self, *args, success=True):
+        with contextlib.redirect_stderr(io.StringIO()):
+            try:
+                code, out = run(self.root, *args)
+            except SystemExit as exc:
+                code, out = exc.code, "CLI parser rejected command"
+        self.assertEqual(code == 0, success, out)
+        return out
+
+    def note(self, name, project="demo", approve=True):
+        draft = self.write(f"draft-{name}.md", LESSON.format(
+            title=name, point=f"Decision criterion {name}", evidence="tested"
+        ).replace("project: demo-game", f"project: {project}"))
+        before = set((self.root/"inbox").glob("*.md"))
+        self.call("remember", "--draft", str(draft), "--agent", "codex")
+        [p] = set((self.root/"inbox").glob("*.md")) - before
+        if approve:
+            self.call("promote", p.stem)
+        return p.stem
+
+    def begin(self, task="work", project="demo", goal="Check actual behavior", recipient="codex", *extra, success=True):
+        args = ["loop", "begin", "--project", project, "--task", task, "--goal", goal]
+        if recipient is not None:
+            args.extend(["--to", recipient])
+        return self.call(*args, *extra, success=success)
+
+    def finish(self, task="work", project="demo", *extra, checks="Tests passed", success=True):
+        return self.call("loop", "finish", "--project", project, "--task", task,
+                         "--checks", checks, *extra, success=success)
+
+    def task(self, project, task):
+        return self.root/"state"/"projects"/project/"tasks"/(task+".json")
+
+    def pin(self, project, ident):
+        self.call("slim", "--project", project, "--add", ident, "--apply")
+
+    def stats(self, project, eid):
+        out = self.call("status", "--project", project, "--learning")
+        return next(line for line in out.splitlines() if line.startswith(eid + " |"))
+
+    def handoff(self, title="Menu", recipient="codex"):
+        before = set((self.root/"inbox").glob("*.md"))
+        self.call("handoff", "--project", "demo", "--agent", "dots", "--to", recipient,
+                  "--title", title, "--done", "Menu partly implemented", "--checks", "Test",
+                  "--next", "Continue menu change", "--no-git")
+        [path] = set((self.root/"inbox").glob("*.md")) - before
+        self.call("promote", path.stem)
+        return path.stem
+
+    def test_empty_loop_no_candidate_and_readonly_resume(self):
+        before = snapshot(self.root)
+        self.assertIn("0/7", self.begin())
+        after = snapshot(self.root)
+        self.assertEqual(set(after) - set(before), {"state/projects/demo/tasks/work.json"})
+        self.begin(recipient="dots")
+        self.assertEqual(json.loads(self.task("demo","work").read_text())["to"], "dots")
+        self.begin(goal="Different goal", success=False)
+        self.finish()
+        done = snapshot(self.root)
+        self.assertIn("Task already finished", self.begin())
+        self.finish()
+        self.assertEqual(done, snapshot(self.root))
+        self.finish(checks="Different", success=False)
+        self.assertEqual(done, snapshot(self.root))
+        self.assertIn("No candidate", self.finish())
+        self.call("validate")
+
+    def test_usage_and_outcomes_are_real_and_idempotent(self):
+        ids = [self.note(name) for name in ("Helpful", "Not useful", "Unknown")]
+        for ident in ids:
+            self.pin("demo", ident)
+        self.begin()
+        self.assertIn("使用 0 | 有用 0", self.stats("demo", ids[0]))
+        self.finish("work", "demo", "--helped", ids[0], success=False)
+        self.finish("work", "demo", "--used", ids[0], "--helped", ids[0], success=False)
+        args = ["--used",ids[0],"--used",ids[1],"--used",ids[2],"--used",ids[0],
+                "--helped",ids[0],"--not-helped",ids[1],"--evidence","Avoided the known regression"]
+        self.finish("work","demo",*args)
+        self.assertIn("使用 1 | 有用 1 | 非有用 0 | 未評価 0", self.stats("demo",ids[0]))
+        self.assertIn("使用 1 | 有用 0 | 非有用 1 | 未評価 0", self.stats("demo",ids[1]))
+        self.assertIn("使用 1 | 有用 0 | 非有用 0 | 未評価 1", self.stats("demo",ids[2]))
+        before = snapshot(self.root)
+        self.finish("work","demo",*args)
+        self.assertEqual(before, snapshot(self.root))
+        self.assertIn("使用 1 | 有用 1", self.stats("demo",ids[0]))
+
+    def test_common_usage_aggregates_but_local_is_scoped(self):
+        shared,local = self.note("Shared","null"),self.note("Local")
+        self.pin("common",shared)
+        self.pin("demo",local)
+        for proj in ("demo","other"):
+            self.begin(project=proj)
+            args=["--used",shared,"--helped",shared,"--evidence","Checked actual result"]
+            if proj == "demo":
+                args += ["--used",local]
+            self.finish("work",proj,*args)
+        self.assertIn("使用 2 | 有用 2",self.stats("new",shared))
+        self.assertIn("使用 2 | 有用 2",self.stats("demo",shared))
+        self.assertIn("使用 1 | 有用 0",self.stats("demo",local))
+        self.assertNotIn(local,self.call("status","--project","other","--learning"))
+
+    def test_candidate_is_optional_not_promoted_or_pinned(self):
+        candidate=self.note("New candidate",approve=False)
+        other=self.note("Other candidate","other",False)
+        self.begin("one")
+        self.finish("one","demo","--candidate",other,success=False)
+        self.finish("one","demo","--candidate",candidate,"--candidate",other,success=False)
+        before=snapshot(self.root)
+        out=self.finish("one","demo","--candidate",candidate)
+        self.assertIn(candidate,out)
+        self.assertTrue((self.root/"inbox"/(candidate+".md")).is_file())
+        self.assertIn("0/7",self.call("slim","--project","demo"))
+        self.assertEqual(set(snapshot(self.root))-set(before),set())
+        self.begin("two")
+        self.finish("two","demo","--candidate",candidate,success=False)
+
+    def test_handoff_title_survives_other_completion_and_own_resume(self):
+        ident=self.handoff()
+        self.assertIn("Continue menu change",self.begin("typo"))
+        self.finish("typo")
+        out=self.begin("menu")
+        self.assertIn("受け取り済みの引き継ぎ：Menu",out)
+        self.assertNotIn("Continue menu change",out)
+        self.assertIn(ident,self.begin("typo"))
+        self.assertIn("Continue menu change",self.begin("typo"))
+
+    def test_parallel_receivers_and_unassigned_do_not_lose_handoff(self):
+        ident=self.handoff("Menu","claude-code")
+        self.assertIn(ident,self.begin("no-to",recipient=None))
+        self.finish("no-to")
+        self.assertIn(ident,self.begin("one",recipient="claude-code"))
+        self.assertIn(ident,self.begin("two",recipient="claude-code"))
+        self.finish("one")
+        self.assertIn("Continue menu change",self.begin("two",recipient="claude-code"))
+        self.assertIn("受け取り済みの引き継ぎ：Menu",self.begin("three",recipient="claude-code"))
+        self.assertNotIn(ident,self.begin("different",recipient="dots"))
+
+    def test_parallel_tasks_separate_files_and_no_focus_edits(self):
+        eid=self.note("Criterion")
+        self.pin("demo",eid)
+        focus=self.root/"state"/"projects"/"demo"/"focus.json"
+        original=focus.read_bytes()
+        self.begin("one")
+        one=self.task("demo","one").read_bytes()
+        self.begin("two")
+        self.finish("two")
+        self.assertEqual(one,self.task("demo","one").read_bytes())
+        self.assertEqual(original,focus.read_bytes())
+
+    def test_task_recovery_and_input_guards(self):
+        other=self.note("Other","other")
+        self.begin()
+        self.finish("work","demo","--used",other,success=False)
+        self.begin(goal="sk-"+"x"*24, success=False)
+        self.finish("work","demo","--evidence","sk-"+"x"*24,success=False)
+        before=snapshot(self.root)
+        unlink=Path.unlink
+        def break_after_write(path,*a,**kw):
+            if path.name==".brain-transaction.json":
+                raise KeyboardInterrupt
+            return unlink(path,*a,**kw)
+        with patch.object(Path,"unlink",break_after_write):
+            with self.assertRaises(KeyboardInterrupt):
+                self.finish()
+        self.call("recover","--rollback")
+        self.assertEqual(before,snapshot(self.root))
+        self.finish()
+        self.call("validate")
+
+    def test_begin_with_invalid_focus_never_leaves_partial_task(self):
+        path = self.root/"state"/"projects"/"demo"/"focus.json"
+        path.parent.mkdir(parents=True)
+        path.write_text('{"schema_version": 1, "focus": ["invalid"]}',encoding="utf8")
+        before = snapshot(self.root)
+        self.begin(success=False)
+        self.assertEqual(before,snapshot(self.root))
+        self.assertFalse(self.task("demo","work").exists())
+
+    def test_duplicate_candidate_in_parallel_merge_is_rejected(self):
+        a = self.note("Candidate A",approve=False)
+        b = self.note("Candidate B",approve=False)
+        for task, candidate in (("one",a),("two",b)):
+            self.begin(task)
+            self.finish(task,"demo","--candidate",candidate)
+        path = self.task("demo","two")
+        payload = json.loads(path.read_text())
+        payload["candidate"] = a
+        path.write_text(json.dumps(payload),encoding="utf8")
+        self.assertIn("Candidate already linked",self.call("validate",success=False))
+
+    def test_begin_and_finish_preview_leave_no_state_changes(self):
+        before = snapshot(self.root)
+        self.begin("preview","demo","Goal","codex","--dry-run")
+        self.assertEqual(before,snapshot(self.root))
+        self.begin()
+        before = snapshot(self.root)
+        self.finish("work","demo","--dry-run")
+        self.assertEqual(before,snapshot(self.root))
+
+    def test_old_vault_and_invalid_task_data(self):
+        before=snapshot(self.root)
+        self.call("status","--project","demo","--learning")
+        self.assertEqual(before,snapshot(self.root))
+        self.begin()
+        self.task("demo","work").write_text('{"status":"bad"}',encoding="utf8")
+        self.call("validate",success=False)
+        self.call("context","--project","demo")
+        self.begin("new",success=False)

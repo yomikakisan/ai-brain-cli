@@ -132,6 +132,12 @@ def unavailable(root, records, scope, row):
 
 def render(root, states, records, project, out):
     rows = combined(states, project)
+    from . import loop
+    try:
+        local_usage, common_usage = loop.usage(root, project)
+    except ValueError:
+        # The knowledge list is still useful if a task record needs repair.
+        local_usage = common_usage = None
     out(f"{project}: {len(rows)}/{LIMIT}")
     for scope, row in rows[:LIMIT]:
         ident = row["id"]
@@ -141,7 +147,10 @@ def render(root, states, records, project, out):
             continue
         entry = records[ident]
         title = " ".join(entry.meta["title"].split())
-        out(f"{ident} | {scope} | {title} | {entry.meta['evidence']} | {summary_line(entry.body)} | {entry.rel}")
+        metrics = common_usage if scope == COMMON else local_usage
+        count = " | 利用実績を表示できません" if metrics is None else (
+            " | 使用 {} | 有用 {} | 非有用 {} | 未評価 {}".format(*metrics[ident]))
+        out(f"{ident} | {scope} | {title} | {entry.meta['evidence']} | {summary_line(entry.body)} | {entry.rel}" + count)
     if len(rows) > LIMIT:
         out("Focus overflow; remove these or other local IDs: "
             + ", ".join(row["id"] for _, row in rows[LIMIT:]))
