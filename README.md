@@ -4,10 +4,10 @@
 
 A local CLI that lets coding agents share handoffs and lessons from mistakes, in Markdown files that humans can review.
 
-The opening line and the six rules below guide the design. Version 0.4.0 does only part of this so far:
+The opening line and the six rules below guide the design. Version 0.4.1 does only part of this so far:
 see [what works today](#what-works-today) and [what is not built yet](#not-built-yet).
 
-[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.4.0
+[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.4.1
 
 **Narrow it down**
 
@@ -65,6 +65,8 @@ not an access control. Status keeps historical and pending handoffs. Context
 only uses active entries, shows the newest recorded handoff for each
 sender/recipient route, and filters handoffs by recipient when `--to` is set.
 A newer candidate does not supersede an approved handoff until promoted.
+Context orders the selected handoffs first, project-specific lessons second,
+and shared lessons third, newest first within each group, before applying the limits.
 Project-scoped context and recall also include active, project-neutral
 (`project: null`) knowledge, but never project-neutral handoffs or records
 scoped to another project. Recall matches all keywords after Unicode
