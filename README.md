@@ -1,12 +1,46 @@
 # AI Brain CLI
 
-Pass work between coding agents using Markdown files that you review.
-The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
+**Humans and AI decide together, from one shared brain.**
+
+That sentence and the six rules below guide the design. Version 0.4.0 does only part of this so far:
+see [what works today](#what-works-today) and [what is not built yet](#not-built-yet).
+
 [日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.4.0
 
-The detailed Japanese guide covers installation, copy-ready prompts for Muse, Claude Code and Codex, and shared-memory workflows.
+**Narrow it down**
+
+1. Keep at most 7 items per project.
+2. If a machine can enforce it, don't write it down. Make it a test or a setting.
+
+**Keep it in order**
+
+3. One in, one out.
+4. Review after every task, and drop unused items first.
+
+**Stay aligned**
+
+5. Humans and AI look at the same page. One item, one line.
+6. The AI makes a single proposal and says why. A human decides.
+
+## What works today
+
+- Record handoffs between coding agents, and mistakes, as local Markdown files.
+- Review and approve them yourself. The next agent reads approved records with `brain context`.
+
+The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
+
+## Not built yet
+
+None of these three works yet.
+
+- **The limit of 7:** today you can keep any number of records.
+- **The swap screen:** when a task ends, one new item appears beside the current 7.
+  The AI proposes one to remove and says why. You accept the swap, pick a different one to remove, or leave the new item out.
+- **A count of how often each item helped:** a guide to which one to remove.
 
 ## Try a handoff
+
+The detailed Japanese guide covers installation, copy-ready prompts for Muse, Claude Code and Codex, and shared-memory workflows.
 
 Install in a virtual environment from this source directory. Commands below
 use a local .brain directory. Keep the memory vault outside public repositories.
