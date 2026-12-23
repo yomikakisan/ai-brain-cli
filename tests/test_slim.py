@@ -45,6 +45,32 @@ class SlimTest(TestCase):
     def apply(self, project, *args, success=True):
         return self.slim(project, *args, "--apply", success=success)
 
+    def test_mistake_focus_shows_symptom_and_prevention_on_one_line(self):
+        self.call("mistake", "--project", "demo", "--agent", "claude-code",
+                  "--title", "表示不良", "--symptom", "画面が白い", "--cause", "古いキャッシュ",
+                  "--fix", "再読込", "--prevent", "ファイル名に版番号を付ける", "--checks", "手元で再現")
+        [entry] = list((self.root/"inbox").glob("*.md"))
+        ident = entry.stem
+        self.call("promote", ident)
+        original = (self.root/"lessons"/"failure"/(ident+".md")).read_bytes()
+        self.apply("demo", "--add", ident)
+        row = next(x for x in self.slim().splitlines() if x.startswith(ident+" |"))
+        self.assertIn("画面が白い → ファイル名に版番号を付ける", row)
+        self.assertEqual(original,(self.root/"lessons"/"failure"/(ident+".md")).read_bytes())
+
+    def test_corrupt_unrelated_focus_does_not_block_scoped_view(self):
+        ident = self.note("Gamma decision", "gamma")
+        self.apply("gamma", "--add", ident)
+        path = self.focus("alpha")
+        path.parent.mkdir(parents=True)
+        path.write_text("{", encoding="utf8")
+        before = snapshot(self.root)
+        self.assertIn(ident, self.slim("gamma"))
+        self.assertIn(ident, self.call("status", "--project", "gamma", "--learning"))
+        self.assertIn("state/projects/alpha/focus.json", self.slim("alpha", success=False))
+        self.assertIn("state/projects/alpha/focus.json", self.call("validate", success=False))
+        self.assertEqual(before, snapshot(self.root))
+
     def test_empty_vault_and_existing_status_are_read_only(self):
         before = snapshot(self.root)
         self.assertIn("demo: 0/7", self.slim())
