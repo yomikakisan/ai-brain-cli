@@ -6,7 +6,7 @@ import json
 import re
 
 from . import checks, schema, transaction
-from .entry import load_all, summary_line
+from .entry import load_all, sections, summary_line
 
 LIMIT = 7
 COMMON = "common"
@@ -32,8 +32,8 @@ def path_for(root, project):
     return transaction._safe(root, f"state/projects/{project_slug(project)}/focus.json")
 
 
-def load_states(root):
-    """Read only per-project focus files; a missing one means an empty list."""
+def load_states(root, project=None):
+    """Read common and the requested project, or all for validation/writes."""
     base = root / "state" / "projects"
     for parent in (base.parent, base):
         if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
@@ -41,35 +41,40 @@ def load_states(root):
     result = {}
     if not base.exists():
         return result
-    for project in sorted(base.iterdir()):
-        if project.is_symlink():
-            raise ValueError("Unsafe project focus directory: " + project.name)
-        if not project.is_dir():
+    names = sorted(base.iterdir()) if project is None else [
+        base / name for name in dict.fromkeys((COMMON, project_slug(project)))]
+    for directory in names:
+        rel = f"state/projects/{directory.name}/focus.json"
+        if directory.is_symlink():
+            raise ValueError("Unsafe focus path: " + rel)
+        if not directory.is_dir():
             continue
-        if not schema.PROJECT_RE.fullmatch(project.name):
-            # Non-focus directories are not owned by this command.
-            if (project / "focus.json").exists():
-                raise ValueError("Invalid focus project slug")
+        if not schema.PROJECT_RE.fullmatch(directory.name):
+            if (directory / "focus.json").exists():
+                raise ValueError("Invalid focus project slug: " + rel)
             continue
-        path = path_for(root, project.name)
+        path = path_for(root, directory.name)
         if not path.exists():
             continue
-        value = json.loads(path.read_text(encoding="utf-8"))
-        if (not isinstance(value, dict) or set(value) != {"schema_version", "focus"}
-                or type(value["schema_version"]) is not int or value["schema_version"] != 1
-                or not isinstance(value["focus"], list)):
-            raise ValueError(f"Invalid focus format: {project.name}")
-        seen = set()
-        for row in value["focus"]:
-            if (not isinstance(row, dict) or set(row) != {"id", "sha256"}
-                    or not isinstance(row["id"], str)
-                    or not schema.ID_RE.fullmatch(row["id"])
-                    or not isinstance(row["sha256"], str)
-                    or not re.fullmatch("[a-f0-9]{64}", row["sha256"])
-                    or row["id"] in seen):
-                raise ValueError(f"Invalid focus record: {project.name}")
-            seen.add(row["id"])
-        result[project.name] = value["focus"]
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+            if (not isinstance(value, dict) or set(value) != {"schema_version", "focus"}
+                    or type(value["schema_version"]) is not int or value["schema_version"] != 1
+                    or not isinstance(value["focus"], list)):
+                raise ValueError("Invalid focus format")
+            seen = set()
+            for row in value["focus"]:
+                if (not isinstance(row, dict) or set(row) != {"id", "sha256"}
+                        or not isinstance(row["id"], str)
+                        or not schema.ID_RE.fullmatch(row["id"])
+                        or not isinstance(row["sha256"], str)
+                        or not re.fullmatch("[a-f0-9]{64}", row["sha256"])
+                        or row["id"] in seen):
+                    raise ValueError("Invalid focus record")
+                seen.add(row["id"])
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"{rel}: {exc}") from exc
+        result[directory.name] = value["focus"]
     return result
 
 
@@ -130,6 +135,14 @@ def unavailable(root, records, scope, row):
     return None
 
 
+def display_summary(entry):
+    summary = summary_line(entry.body)
+    if "mistake" in entry.meta["tags"] and entry.meta["type"] == "lesson" and entry.meta["outcome"] == "failure":
+        prevention = " ".join(sections(entry.body)["注意点"].split())
+        return f"{summary} → {prevention}"
+    return summary
+
+
 def render(root, states, records, project, out):
     rows = combined(states, project)
     from . import loop
@@ -150,7 +163,7 @@ def render(root, states, records, project, out):
         metrics = common_usage if scope == COMMON else local_usage
         count = " | 利用実績を表示できません" if metrics is None else (
             " | 使用 {} | 有用 {} | 非有用 {} | 未評価 {}".format(*metrics[ident]))
-        out(f"{ident} | {scope} | {title} | {entry.meta['evidence']} | {summary_line(entry.body)} | {entry.rel}" + count)
+        out(f"{ident} | {scope} | {title} | {entry.meta['evidence']} | {display_summary(entry)} | {entry.rel}" + count)
     if len(rows) > LIMIT:
         out("Focus overflow; remove these or other local IDs: "
             + ", ".join(row["id"] for _, row in rows[LIMIT:]))
@@ -158,7 +171,7 @@ def render(root, states, records, project, out):
 
 def show(root, project, out):
     project_slug(project)
-    states = load_states(root)
+    states = load_states(root, project)
     entries, _ = load_all(root)
     render(root, states, record_map(entries), project, out)
 
