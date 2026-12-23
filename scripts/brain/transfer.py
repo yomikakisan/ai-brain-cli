@@ -91,6 +91,12 @@ def run(args, root, today, out):
                 if route is not None and (route not in latest
                         or recorded_order(item) > recorded_order(latest[route])):
                     latest[route] = item
+            # Stable sort preserves newest-first order within each priority.
+            # Actionable handoffs and local lessons must not be crowded out
+            # by newer, project-neutral knowledge when the limit is applied.
+            hits.sort(key=lambda item: (
+                0 if "handoff" in item.meta["tags"] else
+                1 if item.meta.get("project") == args.project else 2))
         for item in hits:
             tags = item.meta["tags"]
             handoff = "handoff" in tags

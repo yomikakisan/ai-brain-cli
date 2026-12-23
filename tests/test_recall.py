@@ -96,6 +96,33 @@ class RecallTest(TestCase):
         self.assertNotIn(other_recipient.stem, history)
         self.assertNotIn(other_project.stem, history)
 
+    def test_context_prioritizes_handoff_and_project_lessons_before_newer_shared(self):
+        with patch.dict("os.environ", {"BRAIN_TODAY": "2026-01-01"}):
+            handoff = self.handoff("Actionable handoff")
+        with patch.dict("os.environ", {"BRAIN_TODAY": "2026-01-02"}):
+            shared = [self.note(f"Shared lesson {i}", "null") for i in range(5)]
+
+        command = ("context", "--project", "demo", "--to", "claude-code")
+        out = self.cli(*command)
+        self.assertIn(handoff.stem, out.splitlines()[0])
+        self.assertEqual(sum(eid in out for eid in shared), 4)
+
+        # Local lessons also outrank newer shared lessons, and each group
+        # retains the existing newest-first ordering before the item limit.
+        with patch.dict("os.environ", {"BRAIN_TODAY": "2026-01-01"}):
+            older = self.note("Older local lesson", "demo")
+        with patch.dict("os.environ", {"BRAIN_TODAY": "2026-01-02"}):
+            newer = self.note("Newer local lesson", "demo")
+            newer_handoff = self.handoff("Newer route handoff", sender="dots")
+        with patch.dict("os.environ", {"BRAIN_TODAY": "2026-01-03"}):
+            newer_shared = self.note("Newest shared lesson", "null")
+        out = self.cli(*command)
+        rows = [line for line in out.splitlines() if line.startswith("[active /")]
+        expected = [newer_handoff.stem, handoff.stem, newer, older, newer_shared]
+        self.assertEqual(len(rows), len(expected))
+        for row, eid in zip(rows, expected):
+            self.assertIn(eid, row)
+
     def test_recall_unicode_width_combining_and_case_normalization(self):
         eid = self.note("ＲＥＶＩＥＷ ﾚﾋﾞｭｰ cafe\u0301", "demo")
         out = self.cli("recall", "review", "レビュー", "CAFÉ", "--project", "demo")
