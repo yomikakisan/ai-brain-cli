@@ -7,7 +7,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from . import commands as c, transfer, skills, transaction
+from . import commands as c, transfer, skills, transaction, focus
 from .entry import ParseError
 from . import schema as s
 
@@ -27,6 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp.add_argument("--hooks", action="store_true", help="Enable main branch guard in a dedicated Git vault")
     transfer.register(sub)
+    focus.register(sub)
     sp = sub.add_parser("add", aliases=["remember"], help="知見を inbox に candidate として登録する")
     g = sp.add_mutually_exclusive_group(required=True)
     g.add_argument("--draft", type=Path, help="Orca（Claude Code・Codex）が書いた下書きファイル")
@@ -79,6 +80,8 @@ def main(argv: list[str] | None = None, out=None) -> int:
             transaction.check_idle(root)
         if args.cmd in transfer.COMMANDS:
             transfer.run(args, root, today, out)
+        elif args.cmd == "slim":
+            focus.run(args, root, out)
         elif args.cmd == "init":
             c.cmd_init(root, args.dry_run, out, args.hooks)
         elif args.cmd in ("add", "remember"):

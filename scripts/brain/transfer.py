@@ -1,6 +1,6 @@
 """Project-scoped handoffs and lessons with a human review step."""
 from datetime import datetime, timezone
-from . import checks, commands, schema, gitinfo
+from . import checks, commands, schema, gitinfo, focus
 from .entry import sections
 
 COMMANDS = ("handoff", "mistake", "context", "status")
@@ -15,6 +15,8 @@ def register(sub):
             parser.add_argument("--limit", type=int, default=5)
             if name == "context":
                 parser.add_argument("--chars", type=int, default=3000)
+            else:
+                parser.add_argument("--learning", action="store_true", help="Show selected lessons and one-line handoffs")
             continue
         parser.add_argument("--agent", required=True, choices=schema.AGENTS)
         parser.add_argument("--title", required=True)
@@ -77,6 +79,10 @@ def run(args, root, today, out):
         return record(args, root, today, out)
     if args.limit < 1 or getattr(args, "chars", 1) < 1:
         raise commands.BrainError("Expected a positive limit")
+    learning = args.cmd == "status" and args.learning
+    if learning:
+        focus.show(root, args.project, out)
+        out("Handoffs:")
     rows = []
     for status in (["candidate", "active"] if args.cmd == "status" else ["active"]):
         hits = commands.search(root, [], status=status, project=args.project, limit=None)
@@ -111,6 +117,9 @@ def run(args, root, today, out):
                       f"({item.id})")
             if handoff:
                 header += gitinfo.display(tags)
+            if learning:
+                rows.append(" ".join(header.split()))
+                continue
             values = sections(item.body)
             if handoff:
                 labels = ["Done", "Route", "Checks", "Next", "Blockers"]
