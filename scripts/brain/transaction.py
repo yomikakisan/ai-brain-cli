@@ -1,0 +1,197 @@
+"""Recoverable file changes for promotion and generated references.
+
+The vault is trusted local storage. The journal preserves original bytes,
+including BOM/CRLF, and recovery refuses changed files or unsafe paths.
+"""
+from __future__ import annotations
+
+import base64
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path, PurePosixPath
+from tempfile import NamedTemporaryFile
+
+from . import schema
+
+LOCK = ".brain-transaction.lock"
+JOURNAL = ".brain-transaction.json"
+
+
+def _safe(root: Path, rel: str) -> Path:
+    if not isinstance(rel, str) or "\\" in rel:
+        raise ValueError("Invalid transaction path")
+    p = PurePosixPath(rel)
+    if p.is_absolute() or not p.parts or ".." in p.parts or p.as_posix() != rel:
+        raise ValueError("Invalid transaction path")
+    target = root
+    for part in p.parts:
+        target /= part
+        if target.is_symlink():
+            raise ValueError(f"Unsafe transaction path: {rel}")
+    if target.exists() and not target.is_file():
+        raise ValueError(f"Not a regular file: {rel}")
+    return target
+
+
+def _allowed(rel: str) -> bool:
+    if not isinstance(rel, str) or "\\" in rel:
+        return False
+    p = PurePosixPath(rel)
+    if len(p.parts) == 3 and p.parts[0] == "skills":
+        return (len(p.parts[1]) <= 64 and bool(schema.PROJECT_RE.fullmatch(p.parts[1]))
+                and p.name in ("SKILL.md", "references.md"))
+    parents = {"inbox", "prompts", "workflows", "decisions"}
+    parents.update(f"knowledge/{c}" for c in schema.CATEGORIES)
+    parents.update(f"lessons/{c}" for c in schema.OUTCOMES)
+    return (p.parent.as_posix() in parents and p.suffix == ".md"
+            and bool(schema.ID_RE.fullmatch(p.stem)))
+
+
+def _encode(data: bytes | None):
+    return None if data is None else base64.b64encode(data).decode("ascii")
+
+
+def _decode(data):
+    if data is None:
+        return None
+    if not isinstance(data, str):
+        raise ValueError("Invalid journal bytes")
+    return base64.b64decode(data, validate=True)
+
+
+def _read(path):
+    return path.read_bytes() if path.exists() else None
+
+
+def _atomic_write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        except BaseException:
+            f.close()
+            tmp.unlink(missing_ok=True)
+            raise
+    try:
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _set(path, data):
+    if data is None:
+        path.unlink(missing_ok=True)
+    else:
+        _atomic_write(path, data)
+
+
+def check_idle(root, recovering=False):
+    lock = _safe(root, LOCK)
+    journal = _safe(root, JOURNAL)
+    if lock.exists():
+        raise ValueError("Vault busy or interrupted; inspect the transaction lock")
+    if journal.exists() and not recovering:
+        raise ValueError("Interrupted transaction; use brain recover --rollback")
+
+
+@contextmanager
+def locked(root, dry_run=False, recovering=False):
+    check_idle(root, recovering)
+    if dry_run:
+        yield
+        return
+    root.mkdir(parents=True, exist_ok=True)
+    lock = _safe(root, LOCK)
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError as exc:
+        raise ValueError("Vault busy or interrupted; inspect the transaction lock") from exc
+    try:
+        with os.fdopen(fd, "w", encoding="ascii") as f:
+            f.write(str(os.getpid()))
+        if _safe(root, JOURNAL).exists() and not recovering:
+            raise ValueError("Interrupted transaction; use brain recover --rollback")
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def _validated_rows(root, rows):
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Invalid journal")
+    seen = set()
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {"path", "old", "new"}:
+            raise ValueError("Invalid journal row")
+        rel = row["path"]
+        if not _allowed(rel) or rel in seen:
+            raise ValueError("Invalid journal path")
+        seen.add(rel)
+        _safe(root, rel)
+        _decode(row["old"])
+        _decode(row["new"])
+    return rows
+
+
+def _check_recovery(root, rows):
+    for row in rows:
+        path = _safe(root, row["path"])
+        if _read(path) not in (_decode(row["old"]), _decode(row["new"])):
+            raise ValueError("Recovery conflict: " + row["path"])
+
+
+def _restore(root, rows, dry_run=False, out=lambda *_: None):
+    _check_recovery(root, rows)
+    for row in reversed(rows):
+        path = _safe(root, row["path"])
+        old = _decode(row["old"])
+        if _read(path) != old:
+            out(("[dry-run] " if dry_run else "") + "Restore: " + row["path"])
+            if not dry_run:
+                _set(path, old)
+
+
+def apply(root, changes, dry_run, out):
+    """Called while holding the vault lock. Values are bytes or deletion."""
+    rows = []
+    for path, new in changes.items():
+        rel = path.relative_to(root).as_posix()
+        if not _allowed(rel):
+            raise ValueError("Invalid transaction path: " + rel)
+        path = _safe(root, rel)
+        old = _read(path)
+        if old != new:
+            rows.append(dict(path=rel, old=_encode(old), new=_encode(new)))
+    if not rows:
+        return
+    if dry_run:
+        for row in rows:
+            out("[dry-run] " + row["path"])
+        return
+    journal = _safe(root, JOURNAL)
+    _atomic_write(journal, json.dumps(rows, ensure_ascii=True).encode("utf-8"))
+    try:
+        for row in rows:
+            _set(_safe(root, row["path"]), _decode(row["new"]))
+    except (OSError, ValueError):
+        # If rollback itself fails or conflicts, retain the journal and
+        # refuse further CLI operations until recovery is explicitly done.
+        _restore(root, rows)
+        journal.unlink()
+        raise
+    journal.unlink()
+
+
+def recover(root, dry_run, out):
+    journal = _safe(root, JOURNAL)
+    if not journal.exists():
+        raise ValueError("No interrupted transaction")
+    rows = _validated_rows(root, json.loads(journal.read_text(encoding="utf-8")))
+    _restore(root, rows, dry_run, out)
+    if not dry_run:
+        journal.unlink()
+        out("Recovery completed")

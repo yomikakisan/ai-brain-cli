@@ -61,8 +61,14 @@ brain validate
 
 Review each new file in .brain/inbox. Replace ID with its filename without .md.
 Run promote once per approved record. Approval is a workflow convention,
-not an access control. Status includes pending handoffs. Context only uses
-active entries. It filters handoffs by recipient and shares lessons across agents.
+not an access control. Status keeps historical and pending handoffs. Context
+only uses active entries, shows the newest recorded handoff for each
+sender/recipient route, and filters handoffs by recipient when `--to` is set.
+A newer candidate does not supersede an approved handoff until promoted.
+Project-scoped context and recall also include active, project-neutral
+(`project: null`) knowledge, but never project-neutral handoffs or records
+scoped to another project. Recall matches all keywords after Unicode
+normalization (NFKC) and case folding; it does not translate or expand synonyms.
 
 ```sh
 brain promote ID
@@ -113,3 +119,26 @@ For existing active notes, add or remove the `skill=ui-review` tag manually,
 then run `brain skills sync --dry-run` and `brain skills sync`. Repeat sync
 after edits, deprecation or interrupted writes. Only edit source notes, not
 generated references. Both features use the v0.2 tags format.
+
+## Recover interrupted file changes
+
+Promotion and generated skill updates now share a transaction. If an ordinary
+write error occurs, the CLI restores the previous files without changing the
+candidate or selected references. If interrupted before completion, do not
+continue writing to that vault; preview a rollback and then explicitly apply it:
+
+```sh
+brain recover --rollback --dry-run
+brain recover --rollback
+brain validate
+```
+
+The journal keeps the prior bytes of the affected files and recovery refuses
+unexpected edits. A forcibly stopped process may leave
+`.brain-transaction.lock` in the vault: confirm the recorded PID has exited
+and no other process is using the vault before removing **only that stale
+lock file**, then run recovery. Keep the journal until recovery succeeds.
+Do not commit the journal or lock (add `.brain-transaction.json` and
+`.brain-transaction.lock` to existing vaults' ignore rules). These files can
+contain private note data. Use one writer per vault; manual Git/file-system
+changes and power loss are not covered by this transaction.

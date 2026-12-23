@@ -8,7 +8,7 @@ import subprocess
 from datetime import date
 from pathlib import Path
 
-from . import checks, skills
+from . import checks, skills, transaction
 from . import schema as s
 from .entry import Entry, ParseError, dump_text, load_all, parse_text, read_text, summary, summary_line
 
@@ -200,13 +200,13 @@ def cmd_promote(root: Path, entry_id: str, today: date, dry_run: bool, out, skil
     if errors:
         raise BrainError(["昇格しませんでした:"] + [f"  - {x}" for x in errors])
     changes = skills.plan(root, entry) if skill else {}
-    if dry_run:
-        out(f"[dry-run] 移動: inbox/{entry_id}.md → {rel}（status: active）")
-    else:
-        _write(entry.path, text)
-        src.unlink()
-        out(f"移動: inbox/{entry_id}.md → {rel}（status: active）")
-    skills.apply(changes, dry_run, out)
+    pending = {entry.path: text.encode("utf-8"), src: None}
+    pending.update({path: content.encode("utf-8") for path, content in changes.items()})
+    transaction.apply(root, pending, dry_run, out)
+    out(("[dry-run] " if dry_run else "") + f"移動: inbox/{entry_id}.md → {rel}（status: active）")
+    if not dry_run:
+        for path in changes:
+            out(str(path))
     return entry.path
 
 
@@ -254,8 +254,10 @@ def cmd_dedup(root: Path, out) -> bool:
 
 def search(root: Path, terms: list[str], status: str = "active", limit: int = 5,
            category: str | None = None, tag: str | None = None, project: str | None = None) -> list[Entry]:
+    from unicodedata import normalize
+
     entries, _ = load_all(root)
-    terms = [t.casefold() for t in terms if t.strip()]
+    terms = [normalize("NFKC", t).casefold() for t in terms if t.strip()]
     hits = []
     for e in entries:
         m = e.meta
@@ -266,11 +268,14 @@ def search(root: Path, terms: list[str], status: str = "active", limit: int = 5,
         if tag and tag not in (m.get("tags") or []):
             continue
         if project and m.get("project") != project:
-            continue
-        hay = " ".join(str(x) for x in (
+            shared = (m.get("project") is None and status == "active"
+                      and "handoff" not in (m.get("tags") or []))
+            if not shared:
+                continue
+        hay = normalize("NFKC", " ".join(str(x) for x in (
             m.get("title", ""), m.get("category", ""), " ".join(m.get("tags") or []),
             m.get("project") or "", e.body, m.get("updated", ""), m.get("status", ""),
-        )).casefold()
+        ))).casefold()
         if all(t in hay for t in terms):
             hits.append(e)
     hits.sort(key=lambda e: e.id)
