@@ -4,10 +4,10 @@
 
 A local CLI that lets coding agents share handoffs and lessons from mistakes, in Markdown files that humans can review.
 
-The opening line and the six rules below guide the design. Version 0.5.0 does only part of this so far:
+The opening line and the six rules below guide the design. Version 0.6.0 does only part of this so far:
 see [what works today](#what-works-today) and [what is not built yet](#not-built-yet).
 
-[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.5.0
+[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.6.0
 
 **Narrow it down**
 
@@ -29,18 +29,18 @@ see [what works today](#what-works-today) and [what is not built yet](#not-built
 - Record handoffs between agents and lessons from mistakes as Markdown.
 - Review and approve them yourself. The next agent reads approved records with `brain context`.
 - Select up to seven always-visible lessons per project with `brain slim`, including shared lessons.
+- Record a real task with `brain loop`; distinguish use, helpful, not helpful and unassessed outcomes.
 - Sync the records and load them into an agent yourself. Neither happens automatically.
 
 The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
 
 ## Not built yet
 
-Manual selection is available; the task-driven learning loop is not built yet.
+Manual selection and task recording are available. Automated review proposals and archiving are not built yet.
 
 - **The task-driven swap screen:** once a project has 7 lessons, finishing a task shows one new lesson beside them.
   The AI proposes one to remove and says why. You accept the swap, pick a different one to remove, or leave the new lesson out.
   Removed lessons are archived, not deleted.
-- **A count of how often each lesson helped:** a guide to which one to remove.
 
 ## Try a handoff
 
@@ -103,8 +103,8 @@ Handoffs, past records, and search are not capped by these seven slots.
 
 Without `--apply`, changes are previews only (equivalent to `--dry-run`).
 The user should review the exact IDs, reasons and preview before applying.
-This is a workflow convention, not access control. 0.5 does not yet store
-approval proposals, usage counts, automatic learning, or archive/restore:
+This is a workflow convention, not access control. 0.6 records use and helpfulness,
+but does not yet store approval proposals or offer automatic learning or archive/restore:
 unpinning leaves the original searchable. Review after each real task yourself.
 `status --learning` shows the same selection followed by one-line handoffs;
 the existing default status and context are unchanged.
@@ -117,6 +117,43 @@ an edited record as `要再承認`; remove it or review and select it again
 `brain validate` checks the focus format and seven-item limit. Older vaults
 require no note migration. Existing generated instruction files are never
 overwritten by init: add the slim command to your agent instructions yourself.
+
+## Record a task (0.6.0)
+
+```sh
+brain loop begin --project demo --task menu-review --goal "Review the menu" --to codex
+# Work and verify normally. If a new useful lesson exists, remember it first.
+brain loop finish --project demo --task menu-review --checks "Tests passed" \
+  --used ID --helped ID --evidence "Prevented the known layout regression"
+brain status --project demo --learning
+```
+
+Use one task ID per real task. Begin with the same ID and goal to resume; the
+recipient can change. It shows the selected lessons and the newest approved
+project handoff for each sender/recipient route, filtered by the selected
+recipient. A handoff seen by a finished
+assigned task is shown as a received title to other tasks; a task that saw it
+can reread its contents. Unassigned tasks do not mark handoffs as received.
+
+A plain finish with checks only is valid. Repeat `--used ID` for each approved
+record that was actually used; do not count mere display. For a used record,
+`--helped ID` requires a concrete single-line `--evidence`; `--not-helped ID`
+means it was used but not helpful. Used records without either rating are
+unassessed. Repeated IDs count once per completed task. A completed task
+cannot be overwritten; repeating the same finish is safe.
+If a genuinely new candidate was recorded with remember, optionally attach
+one unapproved ID with `--candidate ID`. This never promotes it or changes
+the focus list. Duplicate candidate links are reported by validate, not blocked
+during work. Review with slim after work; do not add a note simply to fill
+the list. Both begin and finish support `--dry-run`.
+
+Each task is a separate `state/projects/PROJECT/tasks/TASK.json` file.
+The vault stores checks and concise evidence, not full conversations. Common
+lesson counts aggregate completed tasks across projects; individual counts
+use the current project. Begin/finish read only their project's task files;
+use status --learning for the global common counts. The counts are self-reported observations, not
+objective productivity measurements. `validate` checks task data and
+recovery covers interrupted writes. No model invocation or background loop.
 
 ## Workflow
 
@@ -163,7 +200,7 @@ generated references. Both features use the v0.2 tags format.
 
 ## Recover interrupted file changes
 
-Promotion, generated skill updates and focus selection use the same recoverable transaction. If an ordinary
+Promotion, generated skill updates, focus selection and task recording use the same recoverable transaction. If an ordinary
 write error occurs, the CLI restores the previous files without changing the
 candidate or selected references. If interrupted before completion, do not
 continue writing to that vault; preview a rollback and then explicitly apply it:

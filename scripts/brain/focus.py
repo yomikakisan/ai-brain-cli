@@ -143,8 +143,14 @@ def display_summary(entry):
     return summary
 
 
-def render(root, states, records, project, out):
+def render(root, states, records, project, out, usage_counts=None):
     rows = combined(states, project)
+    from . import loop
+    try:
+        local_usage, common_usage = (loop.usage(root, project) if usage_counts is None else usage_counts)
+    except ValueError:
+        # The knowledge list is still useful if a task record needs repair.
+        local_usage = common_usage = None
     out(f"{project}: {len(rows)}/{LIMIT}")
     for scope, row in rows[:LIMIT]:
         ident = row["id"]
@@ -154,7 +160,13 @@ def render(root, states, records, project, out):
             continue
         entry = records[ident]
         title = " ".join(entry.meta["title"].split())
-        out(f"{ident} | {scope} | {title} | {entry.meta['evidence']} | {display_summary(entry)} | {entry.rel}")
+        metrics = common_usage if scope == COMMON else local_usage
+        if scope == COMMON and usage_counts is not None:
+            count = " | 共通の全体集計はstatus --learningで確認"
+        else:
+            count = " | 利用実績を表示できません" if metrics is None else (
+                " | 使用 {} | 有用 {} | 非有用 {} | 未評価 {}".format(*metrics[ident]))
+        out(f"{ident} | {scope} | {title} | {entry.meta['evidence']} | {display_summary(entry)} | {entry.rel}" + count)
     if len(rows) > LIMIT:
         out("Focus overflow; remove these or other local IDs: "
             + ", ".join(row["id"] for _, row in rows[LIMIT:]))
