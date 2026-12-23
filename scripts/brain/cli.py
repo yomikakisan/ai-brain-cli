@@ -7,7 +7,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from . import commands as c, transfer, skills
+from . import commands as c, transfer, skills, transaction
 from .entry import ParseError
 from . import schema as s
 
@@ -55,6 +55,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("skills", help="Refresh selected skill references")
     sp.add_argument("action", choices=["sync"])
     sp.add_argument("--dry-run", action="store_true")
+    sp = sub.add_parser("recover", help="Rollback interrupted promotion or skill update")
+    sp.add_argument("--rollback", required=True, action="store_true")
+    sp.add_argument("--dry-run", action="store_true")
     return p
 
 
@@ -72,6 +75,8 @@ def main(argv: list[str] | None = None, out=None) -> int:
     try:
         if any((root / folder).is_symlink() for folder in (*s.ENTRY_DIRS, "templates", ".githooks")):
             raise c.BrainError("Symlinked vault directories are unsupported")
+        if args.cmd not in ("promote", "skills", "recover"):
+            transaction.check_idle(root)
         if args.cmd in transfer.COMMANDS:
             transfer.run(args, root, today, out)
         elif args.cmd == "init":
@@ -91,9 +96,19 @@ def main(argv: list[str] | None = None, out=None) -> int:
         elif args.cmd == "index":
             c.cmd_index(root, args.dry_run, out)
         elif args.cmd == "promote":
-            c.cmd_promote(root, args.id, today, args.dry_run, out, args.skill)
+            with transaction.locked(root, args.dry_run):
+                c.cmd_promote(root, args.id, today, args.dry_run, out, args.skill)
         elif args.cmd == "skills":
-            skills.apply(skills.plan(root), args.dry_run, out)
+            with transaction.locked(root, args.dry_run):
+                changes = skills.plan(root)
+                transaction.apply(root, {path: content.encode("utf-8") for path, content in changes.items()},
+                                  args.dry_run, out)
+                if not args.dry_run:
+                    for path in changes:
+                        out(str(path))
+        elif args.cmd == "recover":
+            with transaction.locked(root, args.dry_run, recovering=True):
+                transaction.recover(root, args.dry_run, out)
     except (OSError, ValueError, ParseError) as error:
         out(str(error))
         return 1

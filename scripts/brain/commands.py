@@ -8,7 +8,7 @@ import subprocess
 from datetime import date
 from pathlib import Path
 
-from . import checks, skills
+from . import checks, skills, transaction
 from . import schema as s
 from .entry import Entry, ParseError, dump_text, load_all, parse_text, read_text, summary, summary_line
 
@@ -200,13 +200,13 @@ def cmd_promote(root: Path, entry_id: str, today: date, dry_run: bool, out, skil
     if errors:
         raise BrainError(["昇格しませんでした:"] + [f"  - {x}" for x in errors])
     changes = skills.plan(root, entry) if skill else {}
-    if dry_run:
-        out(f"[dry-run] 移動: inbox/{entry_id}.md → {rel}（status: active）")
-    else:
-        _write(entry.path, text)
-        src.unlink()
-        out(f"移動: inbox/{entry_id}.md → {rel}（status: active）")
-    skills.apply(changes, dry_run, out)
+    pending = {entry.path: text.encode("utf-8"), src: None}
+    pending.update({path: content.encode("utf-8") for path, content in changes.items()})
+    transaction.apply(root, pending, dry_run, out)
+    out(("[dry-run] " if dry_run else "") + f"移動: inbox/{entry_id}.md → {rel}（status: active）")
+    if not dry_run:
+        for path in changes:
+            out(str(path))
     return entry.path
 
 
