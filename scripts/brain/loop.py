@@ -6,7 +6,7 @@ from datetime import date
 import json
 
 from . import checks, focus, schema, transaction, transfer
-from .entry import load_all, sections
+from .entry import ParseError, load_all, sections
 
 FIELDS = {"schema_version", "goal", "to", "status", "started_on", "finished_on",
           "checks", "used", "helped", "not_helped", "evidence", "candidate", "handoffs"}
@@ -171,6 +171,24 @@ def scoped_record(root, records, ident, project, status):
             and "handoff" not in entry.meta["tags"])
 
 
+def used_record(root, records, ident, project):
+    if scoped_record(root, records, ident, project, "active"):
+        return True
+    # A task may finish after another reviewer archived a lesson it used.
+    # Never treat an archived unapproved candidate as approved knowledge.
+    if ident in records:
+        return False
+    from . import archive
+    try:
+        entry, _, _, _, _ = archive.read_archive(root, ident)
+        return (not entry.path.exists()
+                and entry.meta["status"] == "active"
+                and entry.meta.get("project") in (None, project)
+                and "handoff" not in entry.meta["tags"])
+    except (OSError, ValueError, TypeError, ParseError):
+        return False
+
+
 def handoff_valid(root, entry, project, recipient=None):
     return (safe_record(root, entry) and not checks.validate_entry(entry)
             and entry.meta["status"] == "active" and entry.meta.get("project") == project
@@ -268,11 +286,12 @@ def finish(args, root, today, tasks, records, out):
         if value != old:
             raise ValueError("Completed task differs; cannot overwrite")
     else:
-        if not all(scoped_record(root, records, ident, project, "active") for ident in used):
+        if not all(used_record(root, records, ident, project) for ident in used):
             raise ValueError("Used IDs must identify approved knowledge in the project or common")
         if candidate:
-            if not scoped_record(root, records, candidate, project, "candidate"):
-                raise ValueError("Expected an in-scope unapproved candidate")
+            if not any(scoped_record(root, records, candidate, project, status)
+                       for status in ("candidate", "active")):
+                raise ValueError("Expected an in-scope candidate or already approved record")
         store(root, project, task, value, args.dry_run, out)
     out(("Preview: " if args.dry_run else "Task finished: ") + task)
     out("Candidate: " + candidate if candidate else "No candidate; nothing to add")

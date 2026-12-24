@@ -16,6 +16,7 @@ def register(sub):
     parser = sub.add_parser("slim", help="Show or explicitly select up to seven lessons")
     parser.add_argument("--project", required=True)
     parser.add_argument("--add", metavar="ID", help="Include one approved record")
+    parser.add_argument("--propose", metavar="ID", help="Propose one new candidate to review")
     parser.add_argument("--archive", metavar="ID", help="Archive a record without editing its original")
     parser.add_argument("--reason", help="One-line reason for archive")
     parser.add_argument("--remove", metavar="ID", help="Unpin one record (keep its source)")
@@ -179,6 +180,8 @@ def show(root, project, out):
     states = load_states(root, project)
     entries, _ = load_all(root)
     render(root, states, record_map(entries), project, out)
+    from . import proposal
+    proposal.show(root, project, out)
 
 
 def validate(root, entries):

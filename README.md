@@ -4,10 +4,10 @@
 
 A local CLI that lets coding agents share handoffs and lessons from mistakes, in Markdown files that humans can review.
 
-The opening line and the six rules below guide the design. Version 0.6.0 does only part of this so far:
+The opening line and the six rules below guide the design. Version 0.7.0 implements the review loop:
 see [what works today](#what-works-today) and [what is not built yet](#not-built-yet).
 
-[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.6.0
+[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.7.0
 
 **Narrow it down**
 
@@ -30,17 +30,14 @@ see [what works today](#what-works-today) and [what is not built yet](#not-built
 - Review and approve them yourself. The next agent reads approved records with `brain context`.
 - Select up to seven always-visible lessons per project with `brain slim`, including shared lessons.
 - Record a real task with `brain loop`; distinguish use, helpful, not helpful and unassessed outcomes.
+- Record one reasoned proposal with `brain slim --propose`; review it with `brain decide`. Archive and restore originals without deleting their contents.
 - Sync the records and load them into an agent yourself. Neither happens automatically.
 
 The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
 
 ## Not built yet
 
-Manual selection and task recording are available. Automated review proposals and archiving are not built yet.
-
-- **The task-driven swap screen:** once a project has 7 lessons, finishing a task shows one new lesson beside them.
-  The AI proposes one to remove and says why. You accept the swap, pick a different one to remove, or leave the new lesson out.
-  Removed lessons are archived, not deleted.
+The CLI does not call an AI model or choose a lesson on its own. Related-note navigation (network), simpler shared views and wider real-world compatibility testing are future work.
 
 ## Try a handoff
 
@@ -104,7 +101,7 @@ Handoffs, past records, and search are not capped by these seven slots.
 Without `--apply`, changes are previews only (equivalent to `--dry-run`).
 The user should review the exact IDs, reasons and preview before applying.
 This is a workflow convention, not access control. 0.6 records use and helpfulness,
-but does not yet store approval proposals or offer automatic learning. Archive and restore are described below:
+and 0.7 stores explicit proposals for human review; none are accepted automatically. Archive and restore are described below.
 unpinning leaves the original searchable. Review after each real task yourself.
 `status --learning` shows the same selection followed by one-line handoffs;
 the existing default status and context are unchanged.
@@ -142,7 +139,8 @@ means it was used but not helpful. Used records without either rating are
 unassessed. Repeated IDs count once per completed task. A completed task
 cannot be overwritten; repeating the same finish is safe.
 If a genuinely new candidate was recorded with remember, optionally attach
-one unapproved ID with `--candidate ID`. This never promotes it or changes
+one ID with `--candidate ID`, even if it was approved while the task was open.
+Used IDs may refer to archived, previously approved records in scope. This never promotes a record or changes
 the focus list. Duplicate candidate links are reported by validate, not blocked
 during work. Review with slim after work; do not add a note simply to fill
 the list. Both begin and finish support `--dry-run`.
@@ -221,7 +219,7 @@ Do not commit the journal or lock (add `.brain-transaction.json` and
 contain private note data. Use one writer per vault; manual Git/file-system
 changes and power loss are not covered by this transaction.
 
-### Archive and restore (foundation for 0.7)
+### Archive and restore (0.7)
 
 Unpin with `slim --remove` to retain a searchable source. Archive an obsolete
 record only after reviewing the reason and affected focus lists:
@@ -239,3 +237,33 @@ and focus; generated skill references are updated. Shared records require
 `--project common` and affect all focus lists that reference the record.
 Restore does not pin anything automatically. Conflicts and modified archives
 are rejected; interrupted operations use the existing recovery journal.
+
+### A human decides (0.7)
+
+After finishing a task, propose at most one new, verified candidate, or
+nothing if there is no useful change. Check the currently selected lessons
+and their actual use before choosing a removal. The CLI never picks one.
+
+```sh
+brain slim --project demo --propose NEW --reason "More useful verified criterion" --remove OLD
+brain slim --project demo --propose NEW --reason "More useful verified criterion" --remove OLD --apply
+brain status --project demo --learning
+brain decide PROPOSAL_ID --project demo --accept       # preview
+brain decide PROPOSAL_ID --project demo --accept --apply
+# Alternatively, explicitly choose a different removal or reject:
+brain decide PROPOSAL_ID --project demo --remove OTHER --apply
+brain decide PROPOSAL_ID --project demo --reject --apply
+```
+
+Omit `--remove` when there is a spare slot. NEW must be an unapproved
+non-hypothetical candidate in the project (shared proposals use `common`).
+One pending proposal per project, stored separately with its reason and
+reviewed hashes, does not promote or pin anything. Acceptance promotes the
+candidate and updates the focus in a single recoverable operation; a removed
+project-owned record is archived. Removing a shared record from only one
+project unpins it instead. A changed candidate, selected source or focus makes
+acceptance stale; reject and prepare a new proposal. Reject archives an
+unchanged candidate from a current proposal; if the candidate or focus has changed,
+or the candidate disappeared, it closes only the proposal. Decisions remain as compact records. Do not use
+`decide --apply` without human approval. This is a workflow convention,
+not a security boundary.

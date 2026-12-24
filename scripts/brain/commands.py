@@ -174,7 +174,7 @@ def add_record(root, meta, body, today, dry_run, out):
 
 # ---- promote ----
 
-def cmd_promote(root: Path, entry_id: str, today: date, dry_run: bool, out, skill=None) -> Path:
+def plan_promotion(root: Path, entry_id: str, today: date, skill=None):
     if not s.ID_RE.fullmatch(entry_id):
         raise BrainError("Invalid entry ID")
     from . import archive
@@ -208,11 +208,17 @@ def cmd_promote(root: Path, entry_id: str, today: date, dry_run: bool, out, skil
     changes = skills.plan(root, entry) if skill else {}
     pending = {entry.path: text.encode("utf-8"), src: None}
     pending.update({path: content.encode("utf-8") for path, content in changes.items()})
+    return entry, pending
+
+
+def cmd_promote(root: Path, entry_id: str, today: date, dry_run: bool, out, skill=None) -> Path:
+    entry, pending = plan_promotion(root, entry_id, today, skill)
     transaction.apply(root, pending, dry_run, out)
-    out(("[dry-run] " if dry_run else "") + f"移動: inbox/{entry_id}.md → {rel}（status: active）")
+    out(("[dry-run] " if dry_run else "") + f"移動: inbox/{entry_id}.md → {entry.rel}（status: active）")
     if not dry_run:
-        for path in changes:
-            out(str(path))
+        for path in pending:
+            if path not in (entry.path, root / "inbox" / f"{entry_id}.md"):
+                out(str(path))
     return entry.path
 
 
@@ -243,6 +249,8 @@ def cmd_validate(root: Path, out) -> bool:
     problems += loop.validate(root)
     from . import archive
     problems += archive.validate(root, entries)
+    from . import proposal
+    problems += proposal.validate(root)
     for w in warnings:
         out(f"警告: {w}")
     for x in problems:
