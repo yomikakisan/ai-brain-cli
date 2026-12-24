@@ -104,7 +104,7 @@ Handoffs, past records, and search are not capped by these seven slots.
 Without `--apply`, changes are previews only (equivalent to `--dry-run`).
 The user should review the exact IDs, reasons and preview before applying.
 This is a workflow convention, not access control. 0.6 records use and helpfulness,
-but does not yet store approval proposals or offer automatic learning or archive/restore:
+but does not yet store approval proposals or offer automatic learning. Archive and restore are described below:
 unpinning leaves the original searchable. Review after each real task yourself.
 `status --learning` shows the same selection followed by one-line handoffs;
 the existing default status and context are unchanged.
@@ -220,3 +220,22 @@ Do not commit the journal or lock (add `.brain-transaction.json` and
 `.brain-transaction.lock` to existing vaults' ignore rules). These files can
 contain private note data. Use one writer per vault; manual Git/file-system
 changes and power loss are not covered by this transaction.
+
+### Archive and restore (foundation for 0.7)
+
+Unpin with `slim --remove` to retain a searchable source. Archive an obsolete
+record only after reviewing the reason and affected focus lists:
+
+```sh
+brain slim --project demo --archive ID --reason "Obsolete procedure"
+brain slim --project demo --archive ID --reason "Obsolete procedure" --apply
+brain restore ID
+brain restore ID --apply
+```
+
+The original bytes, original path, date, reason and checksum are kept in
+`archive/records/`. Archived records are excluded from ordinary retrieval
+and focus; generated skill references are updated. Shared records require
+`--project common` and affect all focus lists that reference the record.
+Restore does not pin anything automatically. Conflicts and modified archives
+are rejected; interrupted operations use the existing recovery journal.

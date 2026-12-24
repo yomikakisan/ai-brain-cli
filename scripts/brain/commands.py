@@ -133,9 +133,12 @@ def cmd_add(root: Path, file: Path, agent: str | None, imported: bool, today: da
 
 def add_record(root, meta, body, today, dry_run, out):
     existing, failures = load_all(root)
-    existing_ids = {e.id for e in existing}
+    from . import archive
+    existing_ids = {e.id for e in existing} | archive.reserved_ids(root)
     if not meta.get("id"):
         meta["id"] = _new_id(meta, today, existing_ids)
+    if meta["id"] in archive.reserved_ids(root):
+        raise BrainError("Record ID is reserved by archive")
     meta["status"] = "candidate"
     meta["created"] = today
     meta["updated"] = today
@@ -174,6 +177,9 @@ def add_record(root, meta, body, today, dry_run, out):
 def cmd_promote(root: Path, entry_id: str, today: date, dry_run: bool, out, skill=None) -> Path:
     if not s.ID_RE.fullmatch(entry_id):
         raise BrainError("Invalid entry ID")
+    from . import archive
+    if entry_id in archive.reserved_ids(root):
+        raise BrainError("Record ID is reserved by archive")
     src = root / "inbox" / f"{entry_id}.md"
     if not src.is_file():
         raise BrainError(f"inbox/{entry_id}.md がありません")
@@ -235,6 +241,8 @@ def cmd_validate(root: Path, out) -> bool:
     warnings += focus_warnings
     from . import loop
     problems += loop.validate(root)
+    from . import archive
+    problems += archive.validate(root, entries)
     for w in warnings:
         out(f"警告: {w}")
     for x in problems:

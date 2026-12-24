@@ -88,7 +88,8 @@ def entry_paths(root: Path) -> list[Path]:
     for d in ENTRY_DIRS:
         base = root / d
         if base.is_dir():
-            paths.extend(p for p in base.rglob("*.md") if p.is_file())
+            paths.extend(p for p in base.rglob("*.md") if p.is_file()
+                         and not (d == "archive" and p.relative_to(base).parts[0] == "records"))
     return sorted(paths)
 
 
