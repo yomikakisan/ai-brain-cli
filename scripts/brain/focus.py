@@ -16,6 +16,8 @@ def register(sub):
     parser = sub.add_parser("slim", help="Show or explicitly select up to seven lessons")
     parser.add_argument("--project", required=True)
     parser.add_argument("--add", metavar="ID", help="Include one approved record")
+    parser.add_argument("--archive", metavar="ID", help="Archive a record without editing its original")
+    parser.add_argument("--reason", help="One-line reason for archive")
     parser.add_argument("--remove", metavar="ID", help="Unpin one record (keep its source)")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--apply", action="store_true", help="Apply the reviewed selection")
