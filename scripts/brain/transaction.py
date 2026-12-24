@@ -50,7 +50,7 @@ def _allowed(rel: str) -> bool:
         return (bool(schema.PROJECT_RE.fullmatch(p.parts[2])) and p.suffix == ".json"
                 and len(p.stem) == 32 and all(c in "0123456789abcdef" for c in p.stem))
     if len(p.parts) == 3 and p.parts[:2] == ("archive", "records"):
-        return p.suffix in (".md", ".json") and bool(schema.ID_RE.fullmatch(p.stem))
+        return p.suffix in (".original", ".json") and bool(schema.ID_RE.fullmatch(p.stem))
     parents = {"inbox", "prompts", "workflows", "decisions"}
     parents.update(f"knowledge/{c}" for c in schema.CATEGORIES)
     parents.update(f"lessons/{c}" for c in schema.OUTCOMES)
