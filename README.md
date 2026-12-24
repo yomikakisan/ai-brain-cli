@@ -139,7 +139,8 @@ means it was used but not helpful. Used records without either rating are
 unassessed. Repeated IDs count once per completed task. A completed task
 cannot be overwritten; repeating the same finish is safe.
 If a genuinely new candidate was recorded with remember, optionally attach
-one unapproved ID with `--candidate ID`. This never promotes it or changes
+one ID with `--candidate ID`, even if it was approved while the task was open.
+Used IDs may refer to archived, previously approved records in scope. This never promotes a record or changes
 the focus list. Duplicate candidate links are reported by validate, not blocked
 during work. Review with slim after work; do not add a note simply to fill
 the list. Both begin and finish support `--dry-run`.
@@ -262,7 +263,7 @@ candidate and updates the focus in a single recoverable operation; a removed
 project-owned record is archived. Removing a shared record from only one
 project unpins it instead. A changed candidate, selected source or focus makes
 acceptance stale; reject and prepare a new proposal. Reject archives an
-unchanged candidate; if the candidate has changed or disappeared, it closes
-only the proposal. Decisions remain as compact records. Do not use
+unchanged candidate from a current proposal; if the candidate or focus has changed,
+or the candidate disappeared, it closes only the proposal. Decisions remain as compact records. Do not use
 `decide --apply` without human approval. This is a workflow convention,
 not a security boundary.

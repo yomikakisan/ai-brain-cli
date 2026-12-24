@@ -74,8 +74,6 @@ class DecideTest(TestCase):
         self.assertEqual(before,snapshot(self.root))
         self.decide(new,"--reject")
         self.assertIn(old,self.slim())
-        self.assertFalse((self.root/"inbox"/(new+".md")).exists())
-        self.call("restore",new,"--apply")
         self.assertTrue((self.root/"inbox"/(new+".md")).exists())
         self.call("validate")
 
@@ -167,3 +165,71 @@ class DecideTest(TestCase):
         self.decide(new,"--reject")
         self.assertTrue(path.exists())
         self.assertIn(old,self.slim())
+
+    def test_finish_accepts_archived_approved_used_and_counts_after_restore(self):
+        old = self.note("Old used lesson")
+        self.apply("demo","--add",old)
+        common = self.note("Shared used lesson","null")
+        self.apply("common","--add",common)
+        self.call("loop","begin","--project","demo","--task","two","--goal","Work")
+        new = self.note("New lesson",approve=False)
+        self.suggest(new,old)
+        self.decide(new,"--accept")
+        self.slim("common","--archive",common,"--reason","Old shared note","--apply")
+        self.call("loop","finish","--project","demo","--task","two","--checks","Checked","--used",old,"--used",common)
+        # An archived record is not shown; restoring it must reveal actual historical use.
+        self.call("restore",old,"--apply")
+        self.apply("demo","--add",old)
+        self.call("restore",common,"--apply")
+        self.apply("common","--add",common)
+        for ident in (old,common):
+            self.assertIn("使用 1 | 有用 0",next(line for line in self.slim().splitlines() if line.startswith(ident+" |")))
+        self.call("validate")
+
+    def test_finish_accepts_candidate_promoted_during_task(self):
+        self.call("loop","begin","--project","demo","--task","two","--goal","Work")
+        new = self.note("New candidate",approve=False)
+        self.suggest(new)
+        self.decide(new,"--accept")
+        self.call("loop","finish","--project","demo","--task","two","--checks","Checked","--candidate",new)
+        self.call("validate")
+        from brain import loop
+        self.assertEqual(new,loop.load_tasks(self.root,"demo")["demo"]["two"]["candidate"])
+
+    def test_finish_rejects_unapproved_archived_and_other_project(self):
+        new = self.note("Rejected candidate",approve=False)
+        self.suggest(new)
+        self.decide(new,"--reject")
+        self.assertFalse((self.root/"inbox"/(new+".md")).exists())
+        other = self.note("Other lesson","other")
+        self.slim("other","--archive",other,"--reason","Old","--apply")
+        self.call("loop","begin","--project","demo","--task","two","--goal","Work")
+        before = snapshot(self.root)
+        for ident in (new,other):
+            self.call("loop","finish","--project","demo","--task","two","--checks","Checked","--used",ident,success=False)
+            self.assertEqual(before,snapshot(self.root))
+        self.call("validate")
+
+    def test_reject_stale_focus_allows_same_candidate_reproposal(self):
+        old = self.note("Another lesson")
+        new = self.note("New candidate",approve=False)
+        self.suggest(new)
+        self.apply("demo","--add",old)
+        self.decide(new,"--accept",success=False)
+        self.decide(new,"--reject")
+        self.suggest(new)
+        self.decide(new,"--accept")
+        self.assertIn(new,self.slim())
+        self.call("validate")
+
+    def test_empty_alternative_id_is_rejected_without_any_file_changes(self):
+        first, second = [self.note(label) for label in ("Lesson A","Lesson B")]
+        for ident in (first,second):
+            self.apply("demo","--add",ident)
+        new = self.note("New candidate",approve=False)
+        self.suggest(new,first)
+        before = snapshot(self.root)
+        self.decide(new,"--remove","",success=False)
+        self.assertEqual(before,snapshot(self.root))
+        self.decide(new,"--remove","invalid",success=False)
+        self.assertEqual(before,snapshot(self.root))

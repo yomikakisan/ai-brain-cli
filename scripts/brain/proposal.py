@@ -173,6 +173,8 @@ def register(sub):
 def decide(args,root,today,out):
     from . import commands
     project=focus.project_slug(args.project)
+    if args.remove is not None and not schema.ID_RE.fullmatch(args.remove):
+        raise ValueError("Invalid removal entry ID")
     with transaction.locked(root,not args.apply):
         p=read(root,project,args.id)
         if p["decision"]!="pending":
@@ -180,7 +182,7 @@ def decide(args,root,today,out):
         records=focus.record_map(load_all(root)[0])
         states=focus.load_states(root)
         changes={}
-        old=args.remove or p["remove"]
+        old=args.remove if args.remove is not None else p["remove"]
         focus.render(root,states,records,project,out)
         out(f"Proposal: {args.id} | {p['reason']}")
         if args.reject:
@@ -188,13 +190,14 @@ def decide(args,root,today,out):
             entry=records.get(p["candidate"])
             try:
                 entry=candidate(root,records,p["candidate"],project)
-                unchanged=focus.digest(entry)==p["candidate_hash"]
+                unchanged=(focus.digest(entry)==p["candidate_hash"]
+                           and fingerprint(root,states,records,project)==p["snapshot"])
             except (ValueError,OSError):
                 unchanged=False
             if unchanged:
                 changes,_=archive.archive_changes(root,entry,states,today,"Rejected proposal: "+args.id)
             else:
-                out("Candidate changed or missing; close proposal without modifying candidate")
+                out("Candidate or focus changed or missing; close proposal without modifying candidate")
             p.update(decision="rejected",decided_on=today.isoformat(),selected=None)
         else:
             entry=candidate(root,records,p["candidate"],project)
