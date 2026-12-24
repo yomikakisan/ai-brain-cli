@@ -59,7 +59,7 @@ class ArchiveTest(TestCase):
     def test_restore_refuses_modified_archive_or_collision(self):
         ident=self.note("Original criterion")
         self.archive(ident)
-        path=self.root/"archive"/"records"/(ident+".md")
+        path=self.root/"archive"/"records"/(ident+".original")
         raw=path.read_bytes()
         path.write_bytes(raw+b"modified")
         before=snapshot(self.root)
@@ -103,3 +103,14 @@ class ArchiveTest(TestCase):
         self.assertIn(ident,refs.read_text())
         self.assertEqual(guide_bytes,guide.read_bytes())
         self.call("validate")
+
+    def test_archived_original_is_not_markdown_to_older_versions(self):
+        ident = self.note("Legacy compatibility")
+        source = self.root/"lessons"/"success"/(ident+".md")
+        raw = b"\xef\xbb\xbf" + source.read_bytes().replace(b"\n", b"\r\n")
+        source.write_bytes(raw)
+        before = set((self.root/"archive").rglob("*.md"))
+        self.archive(ident)
+        self.assertEqual(before, set((self.root/"archive").rglob("*.md")))
+        self.call("restore", ident, "--apply")
+        self.assertEqual(raw, source.read_bytes())

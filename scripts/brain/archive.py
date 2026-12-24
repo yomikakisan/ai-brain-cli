@@ -13,7 +13,7 @@ def paths(root, ident):
     if not isinstance(ident, str) or not schema.ID_RE.fullmatch(ident):
         raise ValueError("Invalid entry ID")
     return tuple(transaction._safe(root, f"archive/records/{ident}.{suffix}")
-                 for suffix in ("md", "json"))
+                 for suffix in ("original", "json"))
 
 
 def reason_line(reason):
@@ -31,7 +31,7 @@ def reserved_ids(root):
     base = root/"archive"/"records"
     if base.is_symlink() or (base.exists() and not base.is_dir()):
         raise ValueError("Unsafe archive path")
-    return {p.stem for p in base.iterdir() if p.suffix in (".md", ".json")} if base.exists() else set()
+    return {p.stem for p in base.iterdir() if p.suffix in (".original", ".json")} if base.exists() else set()
 
 
 def archive_changes(root, entry, states, today, reason):
