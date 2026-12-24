@@ -46,6 +46,9 @@ def _allowed(rel: str) -> bool:
     if len(p.parts) == 5 and p.parts[:2] == ("state", "projects") and p.parts[3] == "tasks":
         return (bool(schema.PROJECT_RE.fullmatch(p.parts[2])) and p.parts[2] != "common"
                 and p.suffix == ".json" and bool(schema.PROJECT_RE.fullmatch(p.stem)))
+    if len(p.parts) == 5 and p.parts[:2] == ("state", "projects") and p.parts[3] == "proposals":
+        return (bool(schema.PROJECT_RE.fullmatch(p.parts[2])) and p.suffix == ".json"
+                and len(p.stem) == 32 and all(c in "0123456789abcdef" for c in p.stem))
     if len(p.parts) == 3 and p.parts[:2] == ("archive", "records"):
         return p.suffix in (".md", ".json") and bool(schema.ID_RE.fullmatch(p.stem))
     parents = {"inbox", "prompts", "workflows", "decisions"}

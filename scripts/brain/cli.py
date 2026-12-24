@@ -7,7 +7,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from . import commands as c, transfer, skills, transaction, focus, loop, archive
+from . import commands as c, transfer, skills, transaction, focus, loop, archive, proposal
 from .entry import ParseError
 from . import schema as s
 
@@ -30,6 +30,7 @@ def build_parser() -> argparse.ArgumentParser:
     focus.register(sub)
     loop.register(sub)
     archive.register(sub)
+    proposal.register(sub)
     sp = sub.add_parser("add", aliases=["remember"], help="知見を inbox に candidate として登録する")
     g = sp.add_mutually_exclusive_group(required=True)
     g.add_argument("--draft", type=Path, help="Orca（Claude Code・Codex）が書いた下書きファイル")
@@ -85,12 +86,16 @@ def main(argv: list[str] | None = None, out=None) -> int:
         elif args.cmd == "loop":
             loop.run(args, root, today, out)
         elif args.cmd == "slim":
-            if args.archive:
+            if args.propose:
+                proposal.propose(args, root, today, out)
+            elif args.archive:
                 archive.run_archive(args, root, today, out)
             else:
                 if args.reason:
-                    raise ValueError("--reason requires --archive")
+                    raise ValueError("--reason requires --archive or --propose")
                 focus.run(args, root, out)
+        elif args.cmd == "decide":
+            proposal.decide(args, root, today, out)
         elif args.cmd == "restore":
             archive.run_restore(args, root, out)
         elif args.cmd == "init":
