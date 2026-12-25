@@ -290,6 +290,7 @@ Museなど、指示ファイルを自動で読み込めない環境には同じ�
 | brain promote ID | 人間が確認した記録を承認 |
 | brain context --project demo-game --to codex | 承認済みの知識と自分宛ての引き継ぎを取得 |
 | brain recall 実績 --project demo-game | 保存した実績関連の知識を検索 |
+| brain network ID --project demo-game --limit 5 | 既存related IDから関連先・関連元を1段だけ表示（v0.8、読み取り専用） |
 | brain dedup | 重複候補を確認 |
 | brain index | 知識の目次を更新 |
 
