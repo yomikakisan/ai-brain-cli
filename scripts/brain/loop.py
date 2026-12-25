@@ -295,7 +295,43 @@ def finish(args, root, today, tasks, records, out):
         store(root, project, task, value, args.dry_run, out)
     out(("Preview: " if args.dry_run else "Task finished: ") + task)
     out("Candidate: " + candidate if candidate else "No candidate; nothing to add")
-    out("Review selection: brain slim --project " + project)
+    finish_guidance(root, records, project, candidate, out)
+
+
+def finish_guidance(root, records, project, candidate, out):
+    """Suggest a next step, without recording a proposal or changing knowledge."""
+    from . import proposal
+
+    entry = records.get(candidate) if candidate else None
+    unapproved = bool(candidate and scoped_record(root, records, candidate, project, "candidate"))
+    scope = (entry.meta.get("project") or focus.COMMON) if unapproved else project
+    # An outstanding local proposal takes priority; shared candidates may also
+    # have a pending proposal in the common scope. Do not inspect other projects.
+    for review_scope in dict.fromkeys((project, scope)):
+        try:
+            pending = [(ident, value) for ident, value in proposal.load(root, review_scope)
+                       if value["decision"] == "pending"]
+        except (OSError, ValueError, TypeError) as exc:
+            out(f"Next: proposal status unavailable ({review_scope}); brain validate: {exc}")
+            return
+        if len(pending) > 1:
+            out(f"Next: multiple pending proposals ({review_scope}); brain validate")
+            return
+        if pending:
+            ident, value = pending[0]
+            out(f"Next: human review pending proposal {ident} ({review_scope}, candidate {value['candidate']})")
+            return
+    if not candidate:
+        out("Next: none; no proposal needed")
+    elif scoped_record(root, records, candidate, project, "active"):
+        out("Next: candidate already approved; no new proposal")
+    elif not unapproved:
+        out("Next: candidate unavailable; no new proposal")
+    elif entry.meta["evidence"] == "hypothesis":
+        out("Next: verify hypothesis before proposing; no new proposal")
+    else:
+        out(f"Next: review candidate {candidate}; brain slim --project {scope}")
+        out(f"If useful, preview: brain slim --project {scope} --propose {candidate} --reason REASON (choose --remove OLD if full)")
 
 
 def run(args, root, today, out):

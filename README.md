@@ -142,8 +142,12 @@ If a genuinely new candidate was recorded with remember, optionally attach
 one ID with `--candidate ID`, even if it was approved while the task was open.
 Used IDs may refer to archived, previously approved records in scope. This never promotes a record or changes
 the focus list. Duplicate candidate links are reported by validate, not blocked
-during work. Review with slim after work; do not add a note simply to fill
-the list. Both begin and finish support `--dry-run`.
+during work. Follow the finish guidance: stop if there is no candidate and no
+pending proposal; leave a pending proposal to a person; review a new verified
+candidate with slim only if useful (shared candidates use `common`). A hypothesis,
+an already approved or unavailable candidate gets no new proposal. If proposal
+status cannot be read, the task record is still saved. Both begin and finish
+support `--dry-run`.
 
 Each task is a separate `state/projects/PROJECT/tasks/TASK.json` file.
 The vault stores checks and concise evidence, not full conversations. Common

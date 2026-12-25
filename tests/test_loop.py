@@ -26,9 +26,9 @@ class LoopTest(TestCase):
         self.assertEqual(code == 0, success, out)
         return out
 
-    def note(self, name, project="demo", approve=True):
+    def note(self, name, project="demo", approve=True, evidence="tested"):
         draft = self.write(f"draft-{name}.md", LESSON.format(
-            title=name, point=f"Decision criterion {name}", evidence="tested"
+            title=name, point=f"Decision criterion {name}", evidence=evidence
         ).replace("project: demo-game", f"project: {project}"))
         before = set((self.root/"inbox").glob("*.md"))
         self.call("remember", "--draft", str(draft), "--agent", "codex")
@@ -124,9 +124,12 @@ class LoopTest(TestCase):
         task.write_text("{",encoding="utf8")
         focus = self.root/"state"/"projects"/"alpha"/"focus.json"
         focus.write_text("{",encoding="utf8")
+        proposal = self.root/"state/projects/alpha/proposals"/("a" * 32 + ".json")
+        proposal.parent.mkdir(parents=True)
+        proposal.write_text("{", encoding="utf8")
         original = Path.read_text
         def guard(path,*args,**kwargs):
-            if path in (task,focus):
+            if path in (task,focus,proposal):
                 raise AssertionError("Unrelated project file was read")
             return original(path,*args,**kwargs)
         with patch.object(Path,"read_text",guard):
@@ -151,6 +154,100 @@ class LoopTest(TestCase):
         self.assertEqual(done, snapshot(self.root))
         self.assertIn("No candidate", self.finish())
         self.call("validate")
+
+    def test_finish_without_candidate_needs_no_further_selection(self):
+        self.begin()
+        before = snapshot(self.root)
+        out = self.finish()
+        self.assertIn("No candidate", out)
+        self.assertIn("Next: none", out)
+        self.assertNotIn("Review selection:", out)
+        self.assertEqual(set(snapshot(self.root)), set(before))
+        done = snapshot(self.root)
+        self.assertEqual(out, self.finish())
+        self.assertEqual(done, snapshot(self.root))
+
+    def test_finish_guides_new_candidate_without_creating_proposal(self):
+        candidate = self.note("New verified lesson", approve=False)
+        self.begin()
+        before = snapshot(self.root)
+        out = self.finish("work", "demo", "--candidate", candidate)
+        self.assertIn("Next: review candidate", out)
+        self.assertIn("brain slim --project demo", out)
+        self.assertIn("--propose " + candidate, out)
+        self.assertEqual(set(snapshot(self.root)), set(before))
+        self.assertEqual(before["inbox/" + candidate + ".md"],
+                         snapshot(self.root)["inbox/" + candidate + ".md"])
+        self.assertFalse((self.root/"state/projects/demo/proposals").exists())
+
+    def test_finish_pending_proposal_requires_human_review_not_another_proposal(self):
+        pending = self.note("Pending lesson", approve=False)
+        other = self.note("New lesson", approve=False)
+        recorded = self.call("slim", "--project", "demo", "--propose", pending,
+                             "--reason", "Verified", "--apply")
+        ident = next(l.split(": ", 1)[1] for l in recorded.splitlines()
+                     if l.startswith("Proposal ID: "))
+        self.begin("one")
+        self.begin("two")
+        for task, args in (("one", []), ("two", ["--candidate", other])):
+            before = snapshot(self.root)
+            out = self.finish(task, "demo", *args)
+            self.assertIn("Next: human review pending proposal", out)
+            self.assertIn(ident, out)
+            self.assertNotIn("--propose", out)
+            after = snapshot(self.root)
+            self.assertEqual(set(after), set(before))
+            self.assertEqual(before[f"state/projects/demo/proposals/{ident}.json"],
+                             after[f"state/projects/demo/proposals/{ident}.json"])
+
+    def test_finish_common_candidate_uses_common_proposal_scope(self):
+        shared = self.note("Common lesson", "null", approve=False)
+        self.begin("one")
+        out = self.finish("one", "demo", "--candidate", shared)
+        self.assertIn("brain slim --project common", out)
+        self.assertNotIn("brain slim --project demo", out)
+        self.call("slim", "--project", "common", "--propose", shared,
+                  "--reason", "Verified", "--apply")
+        self.begin("two")
+        other = self.note("Second shared", "null", approve=False)
+        out = self.finish("two", "demo", "--candidate", other)
+        self.assertIn("Next: human review pending proposal", out)
+        self.assertIn("common", out)
+        self.assertNotIn("--propose", out)
+
+    def test_finish_hypothesis_or_approved_candidate_not_proposed(self):
+        assumption = self.note("Uncertain", approve=False, evidence="hypothesis")
+        self.begin("one")
+        out = self.finish("one", "demo", "--candidate", assumption)
+        self.assertIn("Next: verify hypothesis", out)
+        self.assertNotIn("--propose", out)
+        approved = self.note("Reviewed during task")
+        self.begin("two")
+        out = self.finish("two", "demo", "--candidate", approved)
+        self.assertIn("Next: candidate already approved", out)
+        self.assertNotIn("--propose", out)
+        self.call("slim", "--project", "demo", "--archive", approved,
+                  "--reason", "Now obsolete", "--apply")
+        before = snapshot(self.root)
+        out = self.finish("two", "demo", "--candidate", approved)
+        self.assertIn("Next: candidate unavailable", out)
+        self.assertNotIn("--propose", out)
+        self.assertEqual(before, snapshot(self.root))
+
+    def test_finish_proposal_error_reports_but_keeps_task_finished(self):
+        candidate = self.note("New", approve=False)
+        self.begin()
+        path = self.root/"state/projects/demo/proposals"/("a" * 32 + ".json")
+        path.parent.mkdir(parents=True)
+        path.write_text("{", encoding="utf8")
+        before = snapshot(self.root)
+        out = self.finish("work", "demo", "--candidate", candidate)
+        self.assertIn("Next: proposal status unavailable", out)
+        self.assertIn("brain validate", out)
+        self.assertNotIn("--propose", out)
+        self.assertEqual(json.loads(self.task("demo", "work").read_text())["status"], "finished")
+        self.assertEqual(before[path.relative_to(self.root).as_posix()],
+                         snapshot(self.root)[path.relative_to(self.root).as_posix()])
 
     def test_usage_and_outcomes_are_real_and_idempotent(self):
         ids = [self.note(name) for name in ("Helpful", "Not useful", "Unknown")]
