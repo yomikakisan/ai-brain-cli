@@ -154,6 +154,28 @@ def usage(root, project, scoped_tasks=None):
     return local, common if scoped_tasks is None else None
 
 
+def show_open_tasks(root, project, limit, out):
+    """Read-only, project-scoped overview of actual unfinished tasks."""
+    if project == focus.COMMON:
+        out("未完了タスク: 対象外（commonは共通知見枠）")
+        return
+    try:
+        tasks = load_tasks(root, project)[project]
+    except (OSError, ValueError, TypeError) as exc:
+        out(f"未完了タスクを表示できません: {exc}。brain validateで確認してください")
+        return
+    opened = sorted((ident, value) for ident, value in tasks.items()
+                    if value["status"] == "started")
+    # The record stores a date, not a timestamp. Use the ID as a stable tie-breaker.
+    opened.sort(key=lambda item: item[1]["started_on"], reverse=True)
+    count = len(opened)
+    suffix = f" (表示 {limit}/{count})" if count > limit else ""
+    out(f"未完了タスク: {count}{suffix}")
+    for ident, value in opened[:limit]:
+        goal = " ".join(value["goal"].split())
+        out(f"タスク | {ident} | {value['to'] or '担当なし'} | {goal}")
+
+
 def safe_record(root, entry):
     if entry is None:
         return False
