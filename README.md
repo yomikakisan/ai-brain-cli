@@ -31,7 +31,7 @@ see [what works today](#what-works-today) and [what is not built yet](#not-built
 - Select up to seven always-visible lessons per project with `brain slim`, including shared lessons.
 - Record a real task with `brain loop`; distinguish use, helpful, not helpful and unassessed outcomes.
 - Record one reasoned proposal with `brain slim --propose`; review it with `brain decide`. Archive and restore originals without deleting their contents.
-- Navigate explicit related knowledge one hop at a time with `brain network` (next release).
+- Navigate explicit related knowledge one hop at a time with `brain network`.
 - Sync the records and load them into an agent yourself. Neither happens automatically.
 
 The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
