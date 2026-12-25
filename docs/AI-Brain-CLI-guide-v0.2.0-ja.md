@@ -302,7 +302,7 @@ Museなど、指示ファイルを自動で読み込めない環境には同じ�
 `recall` は Unicode 正規化と大文字小文字の統一後のキーワード検索であり、翻訳や類義語検索はしません。
 
 0.5.0では `brain slim --project demo-game` で共通＋個別の常時参照を最大7件表示できます。
-作業前にslimを読み、`brain status --project demo-game --learning` で同じ一覧と引き継ぎを確認できます。
+作業前にslimを読み、`brain status --project demo-game --learning` で同じ一覧・未決提案・未完了タスク・引き継ぎの向きをまとめて確認できます。
 選択・入れ替えはそのまま実行するとプレビュー、明示的な `--apply` は人が確認した場合だけ使います。
 導入・更新方法と具体例は [README](../README.ja.md#常時参照を7件に絞る050) を参照してください。
 従来のv0.4.1などで既存vaultを利用していた場合も、原本の移行は不要です。

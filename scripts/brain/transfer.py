@@ -16,7 +16,7 @@ def register(sub):
             if name == "context":
                 parser.add_argument("--chars", type=int, default=3000)
             else:
-                parser.add_argument("--learning", action="store_true", help="Show selected lessons and one-line handoffs")
+                parser.add_argument("--learning", action="store_true", help="Show selected lessons, pending proposals, unfinished tasks and one-line handoffs")
             continue
         parser.add_argument("--agent", required=True, choices=schema.AGENTS)
         parser.add_argument("--title", required=True)
@@ -81,7 +81,9 @@ def run(args, root, today, out):
         raise commands.BrainError("Expected a positive limit")
     learning = args.cmd == "status" and args.learning
     if learning:
+        from . import loop
         focus.show(root, args.project, out)
+        loop.show_open_tasks(root, args.project, args.limit, out)
         out("Handoffs:")
     rows = []
     for status in (["candidate", "active"] if args.cmd == "status" else ["active"]):
@@ -118,6 +120,8 @@ def run(args, root, today, out):
             if handoff:
                 header += gitinfo.display(tags)
             if learning:
+                route = handoff_route(item)
+                header += f" | {route[1]} → {route[2]}" if route else " | route unavailable"
                 rows.append(" ".join(header.split()))
                 continue
             values = sections(item.body)
@@ -129,6 +133,6 @@ def run(args, root, today, out):
                 labels = ["Summary", "Background", "Evidence", "Usage", "Notes"]
             rows.append(header + "\n" + "\n".join(
                 f"{label}: {values[key].strip()}" for label, key in zip(labels, schema.SECTIONS)))
-    result = "\n\n".join(rows[:args.limit]) or "No matching records."
+    result = ("\n" if learning else "\n\n").join(rows[:args.limit]) or "No matching records."
     budget = getattr(args, "chars", len(result))
     out(result if len(result) <= budget else result[:budget-1] + "…")

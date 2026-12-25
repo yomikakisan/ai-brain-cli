@@ -103,8 +103,12 @@ The user should review the exact IDs, reasons and preview before applying.
 This is a workflow convention, not access control. 0.6 records use and helpfulness,
 and 0.7 stores explicit proposals for human review; none are accepted automatically. Archive and restore are described below.
 unpinning leaves the original searchable. Review after each real task yourself.
-`status --learning` shows the same selection followed by one-line handoffs;
-the existing default status and context are unchanged.
+`status --learning` shows the same selection and pending proposals, followed by
+unfinished tasks (ID, assignee, goal) and one-line handoffs with sender and recipient.
+`--limit` limits the displayed task and handoff rows separately; the task count
+remains the actual total for the project. `--to` still filters handoffs only.
+`common` is a shared lesson scope, not a task project. The existing default status
+and context are unchanged.
 
 The selection is stored in `state/projects/PROJECT/focus.json` in the private
 vault. Missing files mean an empty list. Each row stores the approved
