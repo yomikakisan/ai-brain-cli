@@ -31,13 +31,14 @@ see [what works today](#what-works-today) and [what is not built yet](#not-built
 - Select up to seven always-visible lessons per project with `brain slim`, including shared lessons.
 - Record a real task with `brain loop`; distinguish use, helpful, not helpful and unassessed outcomes.
 - Record one reasoned proposal with `brain slim --propose`; review it with `brain decide`. Archive and restore originals without deleting their contents.
+- Navigate explicit related knowledge one hop at a time with `brain network` (next release).
 - Sync the records and load them into an agent yourself. Neither happens automatically.
 
 The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
 
 ## Not built yet
 
-The CLI does not call an AI model or choose a lesson on its own. Related-note navigation (network), simpler shared views and wider real-world compatibility testing are future work.
+The CLI does not call an AI model or choose a lesson on its own. Simpler shared views and wider real-world compatibility testing are future work.
 
 ## Try a handoff
 
@@ -275,3 +276,22 @@ unchanged candidate from a current proposal; if the candidate or focus has chang
 or the candidate disappeared, it closes only the proposal. Decisions remain as compact records. Do not use
 `decide --apply` without human approval. This is a workflow convention,
 not a security boundary.
+
+
+## Follow related knowledge (v0.8)
+
+```sh
+brain network ID --project demo --limit 5
+```
+
+The command uses only the existing `related` IDs in approved Markdown records.
+It shows the target and one line per direct link: `→` outgoing, `←` incoming,
+`↔` both directions. It includes approved, non-hypothetical knowledge in the
+requested project and shared scope (`--project common` shows shared records only).
+Handoffs, candidates, archived records and other projects are not readable here;
+an unavailable outgoing ID already present in the target is marked `参照不可`
+without revealing its metadata. Valid outgoing links keep their explicit order,
+then incoming-only links are sorted by ID, then unavailable outgoing links.
+Self-links and duplicates are skipped. `--limit` is 1–5 rows (default 5).
+No recursion, inferred links, new graph data, focus or usage changes. Record a
+lesson as used only if it was actually used in the task, not because network displayed it.
