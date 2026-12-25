@@ -4,10 +4,10 @@
 
 A local CLI that lets coding agents share handoffs and lessons from mistakes, in Markdown files that humans can review.
 
-The opening line and the six rules below guide the design. Version 0.7.0 implements the review loop:
+The opening line and the six rules below guide the design. Version 0.7.0 implements the review loop; version 0.8.0 adds next-step guidance when a task ends, unfinished tasks and handoff routes in the list, and one-hop related lessons with `brain network`:
 see [what works today](#what-works-today) and [what is not built yet](#not-built-yet).
 
-[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.7.0
+[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.8.0
 
 **Narrow it down**
 
