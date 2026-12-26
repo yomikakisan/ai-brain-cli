@@ -12,6 +12,9 @@ from .entry import ParseError
 from . import schema as s
 
 
+READING = ("status", "context", "search", "recall", "validate", "dedup", "network", "slim")
+
+
 def default_root() -> Path:
     env = os.environ.get("BRAIN_ROOT")
     return Path(env).resolve() if env else Path.cwd() / ".brain"
@@ -80,8 +83,8 @@ def main(argv: list[str] | None = None, out=None) -> int:
     try:
         if any((root / folder).is_symlink() for folder in (*s.ENTRY_DIRS, "templates", ".githooks")):
             raise c.BrainError("Symlinked vault directories are unsupported")
-        if args.cmd not in ("promote", "skills", "recover"):
-            transaction.check_idle(root)
+        if args.cmd in READING and not getattr(args, "apply", False):
+            transaction.check_idle(root)  # Commands that save wait for the lock instead.
         if args.cmd in transfer.COMMANDS:
             transfer.run(args, root, today, out)
         elif args.cmd == "loop":
@@ -102,7 +105,8 @@ def main(argv: list[str] | None = None, out=None) -> int:
         elif args.cmd == "restore":
             archive.run_restore(args, root, out)
         elif args.cmd == "init":
-            c.cmd_init(root, args.dry_run, out, args.hooks)
+            with transaction.locked(root, args.dry_run):
+                c.cmd_init(root, args.dry_run, out, args.hooks)
         elif args.cmd in ("add", "remember"):
             if args.draft and not args.agent:
                 raise c.BrainError("--draft のときは --agent（claude-code / codex）を指定します")
@@ -116,7 +120,8 @@ def main(argv: list[str] | None = None, out=None) -> int:
         elif args.cmd == "dedup":
             return 0 if c.cmd_dedup(root, out) else 1
         elif args.cmd == "index":
-            c.cmd_index(root, args.dry_run, out)
+            with transaction.locked(root, args.dry_run):
+                c.cmd_index(root, args.dry_run, out)
         elif args.cmd == "promote":
             with transaction.locked(root, args.dry_run):
                 c.cmd_promote(root, args.id, today, args.dry_run, out, args.skill)

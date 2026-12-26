@@ -222,7 +222,8 @@ The journal keeps the prior bytes of the affected files and recovery refuses
 unexpected edits. A forcibly stopped process may leave
 `.brain-transaction.lock` in the vault: confirm the recorded PID has exited
 and no other process is using the vault before removing **only that stale
-lock file**, then run recovery. Keep the journal until recovery succeeds.
+lock file**, then run recovery. If it answers `No interrupted transaction`,
+there is nothing to undo; run `brain validate` and continue. Keep the journal until recovery succeeds.
 Do not commit the journal or lock (add `.brain-transaction.json` and
 `.brain-transaction.lock` to existing vaults' ignore rules). These files can
 contain private note data. When saves by several agents briefly overlap, each
