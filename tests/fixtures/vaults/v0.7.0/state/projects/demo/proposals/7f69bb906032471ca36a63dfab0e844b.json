@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "candidate": "lesson-20261201-codex-y9ngou",
+  "candidate_hash": "4c8a1705d6c6bc682634f55f01b059991132010bfe38fa1ab3c7646ae458c906",
+  "remove": null,
+  "reason": "合成の理由",
+  "created": "2026-12-01",
+  "snapshot": "0bd3f286c9504637a5a06e3986d36f482785f750bf92abcf028290f853f778dc",
+  "decision": "rejected",
+  "decided_on": "2026-12-01",
+  "selected": null
+}

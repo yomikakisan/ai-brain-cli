@@ -246,3 +246,11 @@ class DecideTest(TestCase):
         self.assertEqual(before,snapshot(self.root))
         self.decide(new,"--remove","invalid",success=False)
         self.assertEqual(before,snapshot(self.root))
+
+    def test_validate_names_a_broken_proposal_file(self):
+        new=self.note("New",approve=False)
+        self.suggest(new)
+        rel="state/projects/demo/proposals/"+self.proposals[new]+".json"
+        for text in ("{broken", '{"schema_version": 1}'):
+            (self.root/rel).write_text(text,encoding="utf-8")
+            self.assertIn(rel,self.call("validate",success=False))

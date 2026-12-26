@@ -1,0 +1,15 @@
+{
+  "candidate": null,
+  "checks": null,
+  "evidence": null,
+  "finished_on": null,
+  "goal": "途中の作業",
+  "handoffs": [],
+  "helped": [],
+  "not_helped": [],
+  "schema_version": 1,
+  "started_on": "2026-12-01",
+  "status": "started",
+  "to": "codex",
+  "used": []
+}

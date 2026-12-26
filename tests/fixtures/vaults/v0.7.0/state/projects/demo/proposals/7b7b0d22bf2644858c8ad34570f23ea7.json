@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "candidate": "lesson-20261201-codex-moqp6h",
+  "candidate_hash": "0c46635e777ea339bcf04fb14fd225077363c610023a8df9861dd12aabfcfcf4",
+  "remove": null,
+  "reason": "合成の理由",
+  "created": "2026-12-01",
+  "snapshot": "0bd3f286c9504637a5a06e3986d36f482785f750bf92abcf028290f853f778dc",
+  "decision": "pending",
+  "decided_on": null,
+  "selected": null
+}

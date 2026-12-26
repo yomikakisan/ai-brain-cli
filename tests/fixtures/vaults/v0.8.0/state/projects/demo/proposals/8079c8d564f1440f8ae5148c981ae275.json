@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "candidate": "lesson-20261201-codex-06eu3u",
+  "candidate_hash": "123d7f1f8e37f098b77c6098b62a2819b830e965a167e5921fc863fbdc76b247",
+  "remove": null,
+  "reason": "合成の理由",
+  "created": "2026-12-01",
+  "snapshot": "aa3939717da6551ede26726912f0828e5ec9202c49224a9b96ed19a0a25cc6e7",
+  "decision": "rejected",
+  "decided_on": "2026-12-01",
+  "selected": null
+}

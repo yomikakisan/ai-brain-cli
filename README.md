@@ -4,10 +4,10 @@
 
 A local CLI that lets coding agents share handoffs and lessons from mistakes, in Markdown files that humans can review.
 
-The opening line and the six rules below guide the design. Version 0.7.0 implements the review loop; version 0.8.0 adds next-step guidance when a task ends, unfinished tasks and handoff routes in the list, and one-hop related lessons with `brain network`:
-see [what works today](#what-works-today) and [what is not built yet](#not-built-yet).
+The opening line and the six rules below guide the design:
+see [what works today](#what-works-today) and [what it does not do](#what-it-does-not-do).
 
-[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · MIT · 0.8.0
+[日本語README](README.ja.md) · [Detailed setup and prompt guide (日本語)](docs/AI-Brain-CLI-guide-v0.2.0-ja.md) · [1.0 specification](docs/specification-1.0.md) · MIT · 1.0.0
 
 **Narrow it down**
 
@@ -36,9 +36,13 @@ see [what works today](#what-works-today) and [what is not built yet](#not-built
 
 The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
 
-## Not built yet
+## What it does not do
 
-The CLI does not call an AI model or choose a lesson on its own. Real-world trials are future work.
+The CLI does not call an AI model, choose or approve a lesson, run in the background or sync.
+How much the lessons reduce rework has not been measured.
+
+The [1.0 specification](docs/specification-1.0.md) covers the data format, commands and aliases,
+what stays stable in 1.x, updating from 0.4.1 or later, and recovery.
 
 ## Try a handoff
 
@@ -76,7 +80,7 @@ brain recall cache --project demo
 brain index
 ```
 
-## Select seven lessons (0.5.0)
+## Select seven lessons
 
 Before work, run `brain slim --project demo` to see the selected lessons,
 then use `brain context` for handoffs and additional knowledge as needed.
@@ -101,9 +105,9 @@ Handoffs, past records, and search are not capped by these seven slots.
 
 Without `--apply`, changes are previews only (equivalent to `--dry-run`).
 The user should review the exact IDs, reasons and preview before applying.
-This is a workflow convention, not access control. 0.6 records use and helpfulness,
-and 0.7 stores explicit proposals for human review; none are accepted automatically. Archive and restore are described below.
-unpinning leaves the original searchable. Review after each real task yourself.
+This is a workflow convention, not access control. `brain loop` records use and helpfulness,
+and `--propose` stores a proposal for human review; none are accepted automatically. Archive and restore are described below.
+Unpinning leaves the original searchable. Review after each real task yourself.
 `status --learning` is the one page a person and an agent both read before work:
 the selection, a pending proposal, unfinished tasks and handoffs, one line each.
 Every line starts with the content and ends with the ID. A recorded mistake reads
@@ -117,6 +121,18 @@ remains the actual total for the project. `--to` still filters handoffs only.
 `common` is a shared lesson scope, not a task project. The existing default status
 and context are unchanged.
 
+```text
+demo: 2/7 いつも見る教訓
+- Read first: read the README and the real thing before fixing | 検証済み | 共通 | 使用 1 | 有用 0 | lesson-20261226-codex-ab12cd
+- Stale screen: the old screen shows after release → bump the version each release | 観測 | 使用 0 | 有用 0 | lesson-20261226-codex-ef34gh
+提案: 1
+- 「Stale screen」を外し、「Double sound: taps overlap → tap repeatedly to check」（検証済み）を入れる | 理由: the version is now a test | PROPOSAL_ID
+未完了タスク: 1
+- Fix the order form width | claude-code | menu-width
+引き継ぎ: 1
+- Order form layout | codex → claude-code | 次: check on a phone | workflow-20261226-codex-ij56kl
+```
+
 The selection is stored in `state/projects/PROJECT/focus.json` in the private
 vault. Missing files mean an empty list. Each row stores the approved
 record's byte hash. A missing/invalid record is shown as `使えません`, or
@@ -126,7 +142,7 @@ an edited record as `要再承認`; remove it or review and select it again
 require no note migration. Existing generated instruction files are never
 overwritten by init: add the slim command to your agent instructions yourself.
 
-## Record a task (0.6.0)
+## Record a task
 
 ```sh
 brain loop begin --project demo --task menu-review --goal "Review the menu" --to codex
@@ -176,6 +192,7 @@ recovery covers interrupted writes. No model invocation or background loop.
 
 - Use agent names codex, claude-code, dots or muse. Pass single-line values.
   Project names use lowercase ASCII letters, digits and internal hyphens.
+  `common` cannot be the project of a lesson; write a shared lesson as a note with `project: null`.
   For uncertain causes set --evidence hypothesis. Use --dry-run to preview writes.
 - Set BRAIN_ROOT or pass brain --root PATH before the command to share a
   dedicated private vault across checkouts. Default is .brain in the working
@@ -194,7 +211,7 @@ recovery covers interrupted writes. No model invocation or background loop.
 - Test with `python -m unittest discover -s tests` after installation.
   Please include a minimal synthetic example in bug reports.
 
-## Git and skills (0.4.0)
+## Git and skills
 
 Run `brain handoff` inside the project checkout. It records full HEAD,
 branch (empty on detached HEAD) and dirty state, including untracked files
@@ -213,7 +230,7 @@ Point your agent to the guide explicitly. No global installation is performed.
 For existing active notes, add or remove the `skill=ui-review` tag manually,
 then run `brain skills sync --dry-run` and `brain skills sync`. Repeat sync
 after edits, deprecation or interrupted writes. Only edit source notes, not
-generated references. Both features use the v0.2 tags format.
+generated references. Both features are stored as tags.
 
 ## Recover interrupted file changes
 
@@ -239,7 +256,7 @@ Do not commit the journal or lock (add `.brain-transaction.json` and
 contain private note data. When saves by several agents briefly overlap, each
 waits up to three seconds for its turn. Manual Git/file-system changes and power loss are not covered by this transaction.
 
-### Archive and restore (0.7)
+### Archive and restore
 
 Unpin with `slim --remove` to retain a searchable source. Archive an obsolete
 record only after reviewing the reason and affected focus lists:
@@ -258,7 +275,7 @@ and focus; generated skill references are updated. Shared records require
 Restore does not pin anything automatically. Conflicts and modified archives
 are rejected; interrupted operations use the existing recovery journal.
 
-### A human decides (0.7)
+### A human decides
 
 After finishing a task, propose at most one new, verified candidate, or
 nothing if there is no useful change. Check the currently selected lessons
@@ -289,7 +306,7 @@ or the candidate disappeared, it closes only the proposal. Decisions remain as c
 not a security boundary.
 
 
-## Follow related knowledge (v0.8)
+## Follow related knowledge
 
 ```sh
 brain network ID --project demo --limit 5
