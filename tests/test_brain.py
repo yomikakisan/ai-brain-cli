@@ -59,7 +59,7 @@ def snapshot(root: Path) -> dict[str, str]:
 class BrainTest(unittest.TestCase):
     def setUp(self):
         os.environ["BRAIN_TODAY"] = TODAY
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
         self.root = self.tmp / "repo"
         self.root.mkdir()
         code, out = run(self.root, "init")
@@ -254,7 +254,7 @@ class PrePushHookTest(unittest.TestCase):
         )
 
     def test_push_to_main_blocked(self):
-        tmp = Path(tempfile.mkdtemp())
+        tmp = Path(tempfile.mkdtemp()).resolve()
         try:
             remote = tmp / "remote.git"
             self.git(tmp, "init", "--bare", "-b", "main", str(remote))

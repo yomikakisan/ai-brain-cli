@@ -39,9 +39,9 @@ class BrainError(Exception):
 
 
 def _write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
+    # Generated files must be either completely present or still absent/old
+    # if init or index is stopped before the replacement.
+    transaction._atomic_write(path, text.encode("utf-8"))
 
 
 # ---- init ----
@@ -132,6 +132,12 @@ def cmd_add(root: Path, file: Path, agent: str | None, imported: bool, today: da
 
 
 def add_record(root, meta, body, today, dry_run, out):
+    # Check for duplicates and write under one lock, or two agents both pass.
+    with transaction.locked(root, dry_run):
+        return _add_record(root, meta, body, today, dry_run, out)
+
+
+def _add_record(root, meta, body, today, dry_run, out):
     existing, failures = load_all(root)
     from . import archive
     existing_ids = {e.id for e in existing} | archive.reserved_ids(root)
@@ -155,6 +161,8 @@ def add_record(root, meta, body, today, dry_run, out):
     errors = checks.validate_entry(entry)
     dup_errors, warnings, same_project = checks.dedup_new(entry, existing)
     errors += dup_errors
+    if entry.path.exists() and not dup_errors:
+        errors.append(f"{rel} がすでにあります（上書きしません）")
     if errors:
         raise BrainError(["登録しませんでした（ファイルは作っていません）:"] + [f"  - {x}" for x in errors])
 
@@ -167,7 +175,7 @@ def add_record(root, meta, body, today, dry_run, out):
     if dry_run:
         out(f"[dry-run] 作成: {rel}")
     else:
-        _write(entry.path, text)
+        transaction.apply(root, {entry.path: text.encode("utf-8")}, False, out)
         out(f"作成: {rel}")
     return entry.path
 
