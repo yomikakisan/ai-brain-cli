@@ -246,3 +246,23 @@ class SlimTest(TestCase):
             self.skipTest("symlink unavailable")
         self.slim("demo", success=False)
         self.assertEqual("unchanged", outside.read_text(encoding="utf-8"))
+
+    def test_common_is_never_a_lesson_project(self):
+        # Shared lessons have `project: null`; a literal "common" project is unreachable.
+        code, out = run(self.root, "mistake", "--project", "common", "--agent", "codex",
+                        "--title", "t", "--symptom", "s", "--cause", "c", "--fix", "f",
+                        "--prevent", "p", "--checks", "k")
+        self.assertEqual(code, 1, out)
+        self.assertIn("project: null", out)
+        self.assertEqual([], list((self.root / "inbox").glob("*.md")))
+
+    def test_record_already_saved_as_common_project_is_not_proposed_as_shared(self):
+        # Older versions could save this; accepting it pinned an unusable row.
+        run(self.root, "mistake", "--project", "demo", "--agent", "codex", "--title", "t",
+            "--symptom", "s", "--cause", "c", "--fix", "f", "--prevent", "p", "--checks", "k")
+        path = next((self.root / "inbox").glob("*.md"))
+        path.write_bytes(path.read_bytes().replace(b"project: demo", b"project: common"))
+        code, out = run(self.root, "slim", "--project", "common", "--propose", path.stem,
+                        "--reason", "r", "--apply")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(0, run(self.root, "validate")[0])

@@ -1,16 +1,16 @@
-# AI Brain CLI v0.8.0 導入・活用ガイド
+# AI Brain CLI v1.0.0 導入・活用ガイド
 
 Museでリサーチと案出し → Claude Codeで実装 → Codexでレビュー
 
 リポジトリ: https://github.com/yomikakisan/ai-brain-cli
-対象バージョン: https://github.com/yomikakisan/ai-brain-cli/releases/tag/v0.8.0
+対象バージョン: https://github.com/yomikakisan/ai-brain-cli/releases/tag/v1.0.0
 
 ## 1. まずAIに渡す
 
 このファイルをClaude CodeやCodexなど、ターミナルを操作できるAIに渡し、次のように指示してください。
 
 ```text
-このガイドに沿って、現在の開発環境にAI Brain CLI v0.8.0を導入してください。
+このガイドに沿って、現在の開発環境にAI Brain CLI v1.0.0を導入してください。
 公式リポジトリのREADMEを確認し、必要な環境、導入先、共通の記録保存先、プロジェクト名を整理してください。
 既存の設定や記録を消さずに初期設定を行い、brain validateで動作確認してください。
 私が普段使うAIごとの引き継ぎ方法も案内してください。
@@ -34,7 +34,7 @@ AIにコマンド操作を任せても、自分で以下の手順を実行して
 ```powershell
 git clone https://github.com/yomikakisan/ai-brain-cli.git
 cd ai-brain-cli
-git checkout v0.8.0
+git checkout v1.0.0
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install .
 .\.venv\Scripts\Activate.ps1
@@ -47,7 +47,7 @@ python -m venv .venv
 ```bash
 git clone https://github.com/yomikakisan/ai-brain-cli.git
 cd ai-brain-cli
-git checkout v0.8.0
+git checkout v1.0.0
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
@@ -290,7 +290,7 @@ Museなど、指示ファイルを自動で読み込めない環境には同じ�
 | brain promote ID | 人間が確認した記録を承認 |
 | brain context --project demo-game --to codex | 承認済みの知識と自分宛ての引き継ぎを取得 |
 | brain recall 実績 --project demo-game | 保存した実績関連の知識を検索 |
-| brain network ID --project demo-game --limit 5 | 既存related IDから関連先・関連元を1段だけ表示（v0.8、読み取り専用） |
+| brain network ID --project demo-game --limit 5 | 既存related IDから関連先・関連元を1段だけ表示（読み取り専用） |
 | brain dedup | 重複候補を確認 |
 | brain index | 知識の目次を更新 |
 
@@ -302,36 +302,36 @@ Museなど、指示ファイルを自動で読み込めない環境には同じ�
 プロジェクト指定の `context` と `recall` は共通（`project: null`）の承認済み知見も含めますが、共通の引き継ぎや他プロジェクトの記録は含めません。
 `recall` は Unicode 正規化と大文字小文字の統一後のキーワード検索であり、翻訳や類義語検索はしません。
 
-0.5.0では `brain slim --project demo-game` で共通＋個別の常時参照を最大7件表示できます。
+`brain slim --project demo-game` で共通＋個別の常時参照を最大7件表示できます。
 作業前にslimを読み、`brain status --project demo-game --learning` で同じ一覧・未決提案・未完了タスク・まだ使われていない引き継ぎを1枚で確認できます。
 選択・入れ替えはそのまま実行するとプレビュー、明示的な `--apply` は人が確認した場合だけ使います。
-導入・更新方法と具体例は [README](../README.ja.md#常時参照を7件に絞る050) を参照してください。
-従来のv0.4.1などで既存vaultを利用していた場合も、原本の移行は不要です。
+導入・更新方法と具体例は [README](../README.ja.md#常時参照を7件に絞る) を参照してください。
+v0.4.1以降で作った保存庫は、移行せずに使えます（[更新の手順](specification-1.0.ja.md#041以降からの更新)）。
 
-0.6.0では `brain loop begin --project demo-game --task pr-review --goal "実際のPRのレビュー" --to codex` で作業を開始し、
+`brain loop begin --project demo-game --task pr-review --goal "実際のPRのレビュー" --to codex` で作業を開始し、
 完了時に `brain loop finish --project demo-game --task pr-review --checks "確認結果"` を実行します。
 本当に利用した知見だけを `--used`、有用だったものを `--helped` と根拠で報告します。
 候補も未決提案もなければ終了します。未決提案がある場合は人の判断を待ち、新規提案を重ねません。検証済みの新候補だけ、finishの案内に従って提案を検討します。詳細はREADMEの「実作業を学習ループに記録する」を参照してください。
 
-0.7.0では作業後に `brain slim --project demo-game --propose NEW --reason "具体的な理由"` で1案を検討し、満杯なら `--remove OLD` を指定します。
+作業後に `brain slim --project demo-game --propose NEW --reason "具体的な理由"` で1案を検討し、満杯なら `--remove OLD` を指定します。
 提案の保存は --apply、人は `brain decide PROPOSAL_ID --project demo-game --accept --apply`（別対象選択・却下も可）で判断します。
 保管と復元、古い提案の扱いはREADMEを参照してください。承認・復元を勝手に適用しないでください。
 
 ## 8. Q&Aと注意点
 
 - AI Brain CLI自体の利用は無料です。各AIサービスの利用料金は別途必要です。
-- AI同士の自動起動・リアルタイム通信や自動Git同期はv0.8.0にはありません。
+- AI同士の自動起動・リアルタイム通信や自動Git同期はv1.0.0にはありません。
 - 機密情報の簡易検査は、一部の認証情報の形式を検出します。漏えい防止を保証するものではありません。
 - 承認は運用上の手順で、アクセス権限の制御ではありません。
 - トークン削減率や開発効率の改善率は未検証です。
 - コマンドに含まれる記録内容・ファイルパスは例です。実際に確認できた事実と自身の環境に置き換えてください。
 
-README: https://github.com/yomikakisan/ai-brain-cli/blob/v0.8.0/README.ja.md
+README: https://github.com/yomikakisan/ai-brain-cli/blob/v1.0.0/README.ja.md
 不具合・改善提案: https://github.com/yomikakisan/ai-brain-cli/issues
 
-このガイドはAI Brain CLI v0.8.0向けです。気に入ったらGitHubでStarをいただけると嬉しいです。
+このガイドはAI Brain CLI v1.0.0向けです。気に入ったらGitHubでStarをいただけると嬉しいです。
 
-## 0.4.0 の追加機能
+## Gitの情報とSkill
 
 作業リポジトリ内で `brain handoff` を実行すると、HEADの完全なハッシュ、
 ブランチ名、未追跡ファイルを含む変更の有無を既存のタグ欄に記録します。
@@ -354,7 +354,3 @@ references.md へのリンクを追記します。グローバルにはインス
 承認済みメモは tags に `skill=ui-review` を追加・削除して選別できます。
 編集や廃止、書き込み中断後は `brain skills sync --dry-run` で確認し、
 `brain skills sync` で参照一覧を再生成します。自動生成された一覧の直接編集は避けてください。
-
-## 0.4.1 の修正
-
-承認・Skill参照の更新が中断された場合の復旧、共通知見の検索、引き継ぎの優先表示、Unicodeの表記揺れへの対応を改善しました。形式は変わりません。復旧手順と注意点は [README](../README.ja.md#昇格スキル更新の中断から復旧する) を参照してください。

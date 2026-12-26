@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "candidate": "lesson-20261201-codex-yuxcyn",
+  "candidate_hash": "10d9dbbd3910ac9b1ed9110f1b2e2fcae417f42317a3c82dbac748bab5f87d9f",
+  "remove": null,
+  "reason": "合成の理由",
+  "created": "2026-12-01",
+  "snapshot": "aa3939717da6551ede26726912f0828e5ec9202c49224a9b96ed19a0a25cc6e7",
+  "decision": "pending",
+  "decided_on": null,
+  "selected": null
+}

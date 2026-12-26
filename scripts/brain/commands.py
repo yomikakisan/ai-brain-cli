@@ -159,6 +159,8 @@ def _add_record(root, meta, body, today, dry_run, out):
     entry = Entry(path=root / rel, rel=rel, meta=meta2, body=body2, text=text)
 
     errors = checks.validate_entry(entry)
+    if meta2.get("project") == focus.COMMON and "handoff" not in (meta2.get("tags") or []):
+        errors.append("common は作品名に使えません。共通の知見は下書きに project: null と書いて remember で登録します")
     dup_errors, warnings, same_project = checks.dedup_new(entry, existing)
     errors += dup_errors
     if entry.path.exists() and not dup_errors:

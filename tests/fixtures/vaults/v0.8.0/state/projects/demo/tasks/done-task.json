@@ -1,0 +1,21 @@
+{
+  "candidate": null,
+  "checks": "合成の確認",
+  "evidence": "合成の根拠",
+  "finished_on": "2026-12-01",
+  "goal": "終えた作業",
+  "handoffs": [
+    "workflow-20261201-codex-wknljy"
+  ],
+  "helped": [
+    "lesson-20261201-codex-iquhiq"
+  ],
+  "not_helped": [],
+  "schema_version": 1,
+  "started_on": "2026-12-01",
+  "status": "finished",
+  "to": "claude-code",
+  "used": [
+    "lesson-20261201-codex-iquhiq"
+  ]
+}

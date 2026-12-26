@@ -100,7 +100,7 @@ def candidate(root, records, ident, project):
     entry = records.get(ident)
     if (entry is None or checks.validate_entry(entry) or entry.meta["status"] != "candidate"
             or entry.meta["evidence"] == "hypothesis" or "handoff" in entry.meta["tags"]
-            or (entry.meta.get("project") or focus.COMMON) != project
+            or entry.meta.get("project") != (None if project == focus.COMMON else project)
             or not transaction._safe(root,entry.rel).is_file()
             or ident in archive.reserved_ids(root)):
         raise ValueError("Expected an in-scope unapproved non-hypothetical knowledge record")
