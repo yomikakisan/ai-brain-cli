@@ -24,7 +24,8 @@
 記録はYAML Front Matter付きのMarkdownです。IDは `種類-YYYYMMDD-agent-6文字` で、ファイル名と同じです。
 
 - 必須: `id`、`title`、`agent`、`type`、`category`、`status`、`evidence`、`created`、`updated`、
-  `tags`、`sources`、`related`。任意: `outcome`（lessonのとき）、`project`（`null` は共通）、`review_after`。
+  `tags`、`sources`、`related`。lessonは `outcome`（`success` か `failure`）も必須で、ほかの種類には書きません。
+  任意: `project`（`null` は共通）、`review_after`。
 - `agent`: `claude-code`、`codex`、`dots`、`muse`
 - `type`: `knowledge`、`lesson`、`prompt`、`workflow`、`decision`
 - `category`: `ai`、`development`、`game`、`sns`、`marketing`、`monetization`
@@ -70,7 +71,10 @@
 
 - 0.6〜0.8から: 作業で引き継ぎを表示しただけでは、受け取り済みになりません。実際に使ったものを
   `loop finish --used ID` で指定します（更新前に開始した作業も同じです）。終了済み作業の受け取り記録は残ります。
-- 以前に `project: common` で保存した知見は、共通の知見として使えません。ファイルのその行を
+- 以前に `project: common` で保存した知見は、共通の知見として使えません。その知見の提案が未決なら、
+  先に更新後の版で `decide 提案ID --project common --reject --apply` を実行して閉じます（提案IDは
+  `status --project common --learning` に出ます）。ファイルは `inbox/` に残ります（0.8で却下すると保管されます）。
+  下の直しのあと、`slim --project common --propose ID --reason 理由 --apply` で再提案します。ファイルのその行を
   `project: null` に直してください。すでに常時参照に選んでいた場合は `要再承認` と表示されるので、
   `slim --project common --add ID --remove ID --apply` で選び直します。
 

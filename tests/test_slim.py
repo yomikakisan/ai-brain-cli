@@ -266,3 +266,13 @@ class SlimTest(TestCase):
                         "--reason", "r", "--apply")
         self.assertEqual(code, 1, out)
         self.assertEqual(0, run(self.root, "validate")[0])
+
+    def test_only_a_handoff_with_a_recipient_may_use_the_common_project(self):
+        draft = self.tmp / "handoff-tag.md"
+        for tags, accepted in (("[handoff]", False), ("1", False), ("[handoff, to-codex]", True)):
+            with self.subTest(tags):
+                draft.write_text(fixture.LESSON.format(title=tags.strip("[]"), point=tags, evidence="tested")
+                                 .replace("demo-game", "common").replace("[mvp]", tags), encoding="utf-8")
+                code, out = run(self.root, "remember", "--draft", str(draft), "--agent", "codex")
+                self.assertEqual(code, 0 if accepted else 1, out)
+                self.assertEqual(int(accepted), len(list((self.root / "inbox").glob("*.md"))))

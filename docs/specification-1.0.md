@@ -25,7 +25,8 @@ A record is Markdown with YAML front matter. The ID is `TYPE-YYYYMMDD-AGENT-6 ch
 and equals the file name.
 
 - Required: `id`, `title`, `agent`, `type`, `category`, `status`, `evidence`, `created`,
-  `updated`, `tags`, `sources`, `related`. Optional: `outcome` (lessons), `project`
+  `updated`, `tags`, `sources`, `related`. A lesson also requires `outcome`
+  (`success` or `failure`); other types have none. Optional: `project`
   (`null` means shared), `review_after`.
 - `agent`: `claude-code`, `codex`, `dots`, `muse`
 - `type`: `knowledge`, `lesson`, `prompt`, `workflow`, `decision`
@@ -76,7 +77,12 @@ Differences you may notice:
 - From 0.6 to 0.8: showing a handoff in a task no longer counts as receiving it. Name the
   ones you actually used with `loop finish --used ID`, including in tasks begun before
   updating. Receipts of finished tasks are kept.
-- A lesson saved earlier with `project: common` cannot be used as a shared lesson. Change that
+- A lesson saved earlier with `project: common` cannot be used as a shared lesson. If a proposal
+  for it is still pending, first close it after updating with
+  `decide PROPOSAL_ID --project common --reject --apply` (`status --project common --learning`
+  shows the ID). This leaves the file in `inbox/`; rejecting it with 0.8 would archive it.
+  After the change below, propose it again with
+  `slim --project common --propose ID --reason REASON --apply`. Change that
   line to `project: null` in the file. If it was already selected, it then shows as
   `要再承認`; select it again with `slim --project common --add ID --remove ID --apply`.
 
