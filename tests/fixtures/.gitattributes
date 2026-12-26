@@ -1,0 +1,2 @@
+# Old vaults are compared byte for byte (focus and archive store hashes).
+vaults/** -text

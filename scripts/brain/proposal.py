@@ -21,29 +21,32 @@ def path_for(root, project, ident):
 
 def read(root, project, ident):
     path = path_for(root, project, ident)
-    data = json.loads(path.read_text(encoding="utf-8"))
-    fields = {"schema_version","candidate","candidate_hash","remove","reason","created",
-              "snapshot","decision","decided_on","selected"}
-    if (not isinstance(data,dict) or set(data) != fields or type(data["schema_version"]) is not int
-            or data["schema_version"] != 1 or not isinstance(data["candidate"],str)
-            or not schema.ID_RE.fullmatch(data["candidate"])
-            or not isinstance(data["candidate_hash"],str)
-            or not re.fullmatch("[a-f0-9]{64}",data["candidate_hash"])
-            or data["decision"] not in ("pending","accepted","rejected")
-            or not isinstance(data["snapshot"],str) or not re.fullmatch("[a-f0-9]{64}",data["snapshot"])):
-        raise ValueError(f"Invalid proposal: {path.relative_to(root)}")
-    for key in ("remove","selected"):
-        if data[key] is not None and (not isinstance(data[key],str) or not schema.ID_RE.fullmatch(data[key])):
-            raise ValueError("Invalid proposal entry ID")
-    archive.reason_line(data["reason"])
-    for key in ("created","decided_on"):
-        if key == "decided_on" and data["decision"] == "pending":
-            if data[key] is not None or data["selected"] is not None:
-                raise ValueError("Invalid pending proposal")
-        elif not isinstance(data[key],str):
-            raise ValueError("Invalid proposal date")
-        else:
-            date.fromisoformat(data[key])
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        fields = {"schema_version","candidate","candidate_hash","remove","reason","created",
+                  "snapshot","decision","decided_on","selected"}
+        if (not isinstance(data,dict) or set(data) != fields or type(data["schema_version"]) is not int
+                or data["schema_version"] != 1 or not isinstance(data["candidate"],str)
+                or not schema.ID_RE.fullmatch(data["candidate"])
+                or not isinstance(data["candidate_hash"],str)
+                or not re.fullmatch("[a-f0-9]{64}",data["candidate_hash"])
+                or data["decision"] not in ("pending","accepted","rejected")
+                or not isinstance(data["snapshot"],str) or not re.fullmatch("[a-f0-9]{64}",data["snapshot"])):
+            raise ValueError("Invalid proposal")
+        for key in ("remove","selected"):
+            if data[key] is not None and (not isinstance(data[key],str) or not schema.ID_RE.fullmatch(data[key])):
+                raise ValueError("Invalid proposal entry ID")
+        archive.reason_line(data["reason"])
+        for key in ("created","decided_on"):
+            if key == "decided_on" and data["decision"] == "pending":
+                if data[key] is not None or data["selected"] is not None:
+                    raise ValueError("Invalid pending proposal")
+            elif not isinstance(data[key],str):
+                raise ValueError("Invalid proposal date")
+            else:
+                date.fromisoformat(data[key])
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"{path.relative_to(root).as_posix()}: {exc}") from exc
     return data
 
 
@@ -100,7 +103,7 @@ def candidate(root, records, ident, project):
     entry = records.get(ident)
     if (entry is None or checks.validate_entry(entry) or entry.meta["status"] != "candidate"
             or entry.meta["evidence"] == "hypothesis" or "handoff" in entry.meta["tags"]
-            or (entry.meta.get("project") or focus.COMMON) != project
+            or entry.meta.get("project") != (None if project == focus.COMMON else project)
             or not transaction._safe(root,entry.rel).is_file()
             or ident in archive.reserved_ids(root)):
         raise ValueError("Expected an in-scope unapproved non-hypothetical knowledge record")

@@ -159,6 +159,11 @@ def _add_record(root, meta, body, today, dry_run, out):
     entry = Entry(path=root / rel, rel=rel, meta=meta2, body=body2, text=text)
 
     errors = checks.validate_entry(entry)
+    from .transfer import handoff_route
+    # Checked metadata only: the one exception is a handoff that names its recipient.
+    if (not errors and meta2.get("project") == focus.COMMON
+            and not ("handoff" in meta2["tags"] and handoff_route(entry))):
+        errors.append("common は作品名に使えません。共通の知見は下書きに project: null と書いて remember で登録します")
     dup_errors, warnings, same_project = checks.dedup_new(entry, existing)
     errors += dup_errors
     if entry.path.exists() and not dup_errors:
