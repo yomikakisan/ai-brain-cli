@@ -107,10 +107,11 @@ unpinning leaves the original searchable. Review after each real task yourself.
 `status --learning` is the one page a person and an agent both read before work:
 the selection, a pending proposal, unfinished tasks and handoffs, one line each.
 Every line starts with the content and ends with the ID. A recorded mistake reads
-`title → prevention`, other lessons `title: summary`; `slim` and `loop begin` use
-the same lines. Find symptoms, evidence and file locations with `context` and `recall`.
-Not-helpful counts appear only when there are any. Handoffs are limited to unapproved
-ones and the latest that no finished, assigned task has received; ordinary `status`
+`title: symptom → prevention`, other lessons `title: summary`, then the kind of
+evidence; `slim` and `loop begin` use the same lines. Not-helpful and unrated counts
+appear only when there are any. Look up a listed lesson or handoff with
+`brain recall ID` (unapproved ones are marked `未承認`). Handoffs stay listed until
+a finished, assigned task has received them through `loop begin`; ordinary `status`
 keeps the full history.
 `--limit` limits the displayed task and handoff rows separately; the task count
 remains the actual total for the project. `--to` still filters handoffs only.
@@ -137,10 +138,10 @@ brain status --project demo --learning
 ```
 
 Use one task ID per real task. Begin with the same ID and goal to resume; the
-recipient can change. It shows the selected lessons and the newest approved
-project handoff for each sender/recipient route, filtered by the selected
-recipient. A handoff seen by a finished
-assigned task is shown as a received title to other tasks; a task that saw it
+recipient can change. It shows the selected lessons and every approved
+project handoff not yet received, filtered by the selected recipient. The latest
+per route that a finished assigned task has seen
+is shown as a received title to other tasks; a task that saw it
 can reread its contents. Unassigned tasks do not mark handoffs as received.
 
 A plain finish with checks only is valid. Repeat `--used ID` for each approved

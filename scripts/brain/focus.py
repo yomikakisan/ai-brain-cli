@@ -10,6 +10,7 @@ from .entry import load_all, sections, summary_line
 
 LIMIT = 7
 COMMON = "common"
+EVIDENCE = {"tested": "検証済み", "sourced": "出典あり", "observed": "観測", "hypothesis": "仮説"}
 
 
 def register(sub):
@@ -150,12 +151,13 @@ def one_line(text):
     return " ".join(text.split())
 
 
+def evidence(entry):
+    return EVIDENCE[entry.meta["evidence"]]
+
+
 def headline(entry):
-    """What a person or agent acts on: the title and the rule it leads to."""
-    title = one_line(entry.meta["title"])
-    if "mistake" in entry.meta["tags"] and entry.meta["type"] == "lesson" and entry.meta["outcome"] == "failure":
-        return f"{title} → {one_line(sections(entry.body)['注意点'])}"
-    summary = summary_line(entry.body)
+    """The title and what to act on; a mistake keeps its symptom and prevention."""
+    title, summary = one_line(entry.meta["title"]), display_summary(entry)
     return title if summary in ("", title) else f"{title}: {summary}"
 
 
@@ -181,9 +183,11 @@ def render(root, states, records, project, out, usage_counts=None):
         elif metrics is None:
             count = " | 利用実績を表示できません"
         else:
-            used, helped, not_helped, _ = metrics[ident]
-            count = f" | 使用 {used} | 有用 {helped}" + (f" | 非有用 {not_helped}" if not_helped else "")
-        out(f"- {headline(records[ident])}{shared}{count} | {ident}")
+            used, helped, not_helped, unrated = metrics[ident]
+            count = (f" | 使用 {used} | 有用 {helped}" + (f" | 非有用 {not_helped}" if not_helped else "")
+                     + (f" | 未評価 {unrated}" if unrated else ""))
+        entry = records[ident]
+        out(f"- {headline(entry)} | {evidence(entry)}{shared}{count} | {ident}")
     if len(rows) > LIMIT:
         out("Focus overflow; remove these or other local IDs: "
             + ", ".join(row["id"] for _, row in rows[LIMIT:]))

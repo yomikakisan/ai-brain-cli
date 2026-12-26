@@ -59,11 +59,11 @@ def exchange(p, records):
     """Say what goes out and what comes in, by content instead of by ID."""
     def readable(ident, text):
         entry = records.get(ident)
-        return f"「{text(entry)}」" if entry and not checks.validate_entry(entry) else ident
-    added = readable(p["candidate"], focus.headline)
+        return text(entry) if entry and not checks.validate_entry(entry) else ident
+    added = readable(p["candidate"], lambda entry: f"「{focus.headline(entry)}」（{focus.evidence(entry)}）")
     if not p["remove"]:
         return f"{added}を入れる（空き枠）"
-    removed = readable(p["remove"], lambda entry: focus.one_line(entry.meta["title"]))
+    removed = readable(p["remove"], lambda entry: f"「{focus.one_line(entry.meta['title'])}」")
     return f"{removed}を外し、{added}を入れる"
 
 

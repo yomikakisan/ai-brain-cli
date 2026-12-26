@@ -232,6 +232,16 @@ def latest_handoffs(root, entries, project, recipient=None):
         entry.id), reverse=True)
 
 
+def unreceived_handoffs(root, entries, project, recipient, received):
+    """Every approved handoff no finished, assigned task has read, newest first.
+
+    The page and begin share this, so what a person sees is what an agent gets.
+    """
+    return sorted((entry for entry in entries
+                   if handoff_valid(root, entry, project, recipient) and entry.id not in received),
+                  key=transfer.recorded_order, reverse=True)
+
+
 def received_handoffs(project_tasks):
     """Handoffs an assigned task has already read and finished with."""
     return {ident for t in project_tasks.values()
@@ -240,7 +250,7 @@ def received_handoffs(project_tasks):
 
 
 def show_open_handoffs(root, entries, project, recipient, limit, out):
-    """What still needs a reader: unapproved, or the latest one not yet used."""
+    """What still needs a reader: unapproved ones first, then unreceived ones."""
     waiting = [entry for entry in entries
                if handoff_valid(root, entry, project, recipient, "candidate")]
     waiting.sort(key=transfer.recorded_order, reverse=True)
@@ -249,8 +259,7 @@ def show_open_handoffs(root, entries, project, recipient, limit, out):
     except (OSError, ValueError, TypeError):
         received = set()  # The task section already reports the broken record.
     rows = [(entry, "未承認 | ") for entry in waiting]
-    rows += [(entry, "") for entry in latest_handoffs(root, entries, project, recipient)
-             if entry.id not in received]
+    rows += [(entry, "") for entry in unreceived_handoffs(root, entries, project, recipient, received)]
     out(f"引き継ぎ: {len(rows)}" + (f" (表示 {limit}/{len(rows)})" if len(rows) > limit else ""))
     for entry, state in rows[:limit]:
         route = transfer.handoff_route(entry)
@@ -283,7 +292,7 @@ def begin(args, root, today, tasks, records, out):
     if old is not None and old["status"] == "finished":
         focus.render(root, focus_states, records, project, out, usage(root, project, tasks))
         out("Task already finished: " + task)
-        for entry in latest_handoffs(root, (records.get(ident) for ident in old["handoffs"]), project):
+        for entry in unreceived_handoffs(root, (records.get(ident) for ident in old["handoffs"]), project, None, ()):
             show_handoff(entry, out)
         return
     value = dict(old) if old else dict(
@@ -293,21 +302,19 @@ def begin(args, root, today, tasks, records, out):
     if args.to is not None:
         value["to"] = args.to
     recipient = value["to"]
-    latest = latest_handoffs(root, records.values(), project, recipient)
-    received = received_handoffs(project_tasks)
-    displayed = [(entry, entry.id in received and entry.id not in value["handoffs"])
-                 for entry in latest]
-    for entry, elsewhere in displayed:
-        if not elsewhere and recipient is not None and entry.id not in value["handoffs"]:
-            value["handoffs"] = [*value["handoffs"], entry.id]
+    elsewhere = received_handoffs(project_tasks) - set(value["handoffs"])
+    handoffs = unreceived_handoffs(root, records.values(), project, recipient, elsewhere)
+    if recipient is not None:
+        value["handoffs"] = [*value["handoffs"], *(entry.id for entry in handoffs
+                                                   if entry.id not in value["handoffs"])]
     if value != old:
         store(root, project, task, value, args.dry_run, out)
     focus.render(root, focus_states, records, project, out, usage(root, project, tasks))
-    for entry, elsewhere in displayed:
-        if elsewhere:
+    for entry in handoffs:
+        show_handoff(entry, out)
+    for entry in latest_handoffs(root, records.values(), project, recipient):
+        if entry.id in elsewhere:
             out("受け取り済みの引き継ぎ：" + " ".join(entry.meta["title"].split()))
-        else:
-            show_handoff(entry, out)
     out(("Preview: " if args.dry_run else "Task started: ") + task)
 
 

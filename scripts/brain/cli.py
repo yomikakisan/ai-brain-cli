@@ -43,8 +43,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--dry-run", action="store_true")
 
     sp = sub.add_parser("search", aliases=["recall"], help="キーワード・タグ検索")
-    sp.add_argument("terms", nargs="*", help="キーワード（複数ならすべて含むもの）")
-    sp.add_argument("--status", choices=s.STATUSES, default="active")
+    sp.add_argument("terms", nargs="*", help="キーワードまたはID（複数ならすべて含むもの）")
+    sp.add_argument("--status", choices=s.STATUSES, help="既定は active。IDを指定したときは未承認も探す")
     sp.add_argument("--limit", type=int, default=5)
     sp.add_argument("--category", choices=s.CATEGORIES)
     sp.add_argument("--tag")

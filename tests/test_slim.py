@@ -45,7 +45,7 @@ class SlimTest(TestCase):
     def apply(self, project, *args, success=True):
         return self.slim(project, *args, "--apply", success=success)
 
-    def test_mistake_focus_shows_title_and_prevention_on_one_line(self):
+    def test_mistake_focus_shows_symptom_and_prevention_on_one_line(self):
         self.call("mistake", "--project", "demo", "--agent", "claude-code",
                   "--title", "表示不良", "--symptom", "画面が白い", "--cause", "古いキャッシュ",
                   "--fix", "再読込", "--prevent", "ファイル名に版番号を付ける", "--checks", "手元で再現")
@@ -55,8 +55,7 @@ class SlimTest(TestCase):
         original = (self.root/"lessons"/"failure"/(ident+".md")).read_bytes()
         self.apply("demo", "--add", ident)
         row = next(x for x in self.slim().splitlines() if x.endswith("| "+ident))
-        self.assertEqual("- 表示不良 → ファイル名に版番号を付ける | 使用 0 | 有用 0 | "+ident, row)
-        self.assertIn("Symptom: 画面が白い", self.call("context", "--project", "demo"))
+        self.assertEqual("- 表示不良: 画面が白い → ファイル名に版番号を付ける | 観測 | 使用 0 | 有用 0 | "+ident, row)
         self.assertEqual(original,(self.root/"lessons"/"failure"/(ident+".md")).read_bytes())
 
     def test_corrupt_unrelated_focus_does_not_block_scoped_view(self):

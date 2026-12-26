@@ -77,7 +77,7 @@ class LoopTest(TestCase):
             self.call("promote",path.stem)
             handoffs.append((path.stem,title))
         out = self.begin("login",goal="ログイン")
-        self.assertNotIn(old,out)
+        self.assertIn("Handoff: "+old,out)
         for ident,title in handoffs:
             self.assertIn("Handoff: "+ident,out)
             self.assertIn(title,out)
@@ -262,7 +262,7 @@ class LoopTest(TestCase):
         self.finish("work","demo",*args)
         self.assertIn("使用 1 | 有用 1 | " + ids[0], self.stats("demo",ids[0]))
         self.assertIn("使用 1 | 有用 0 | 非有用 1 | " + ids[1], self.stats("demo",ids[1]))
-        self.assertIn("使用 1 | 有用 0 | " + ids[2], self.stats("demo",ids[2]))
+        self.assertIn("使用 1 | 有用 0 | 未評価 1 | " + ids[2], self.stats("demo",ids[2]))
         before = snapshot(self.root)
         self.finish("work","demo",*args)
         self.assertEqual(before, snapshot(self.root))
@@ -440,7 +440,7 @@ class LoopTest(TestCase):
         before = snapshot(self.root)
         out = self.call("status", "--project", "demo", "--learning", "--to", "claude-code")
         self.assertIn("| " + active, out)
-        self.assertIn("を入れる（空き枠） | 理由: Verified | " + proposal, out)
+        self.assertIn("（検証済み）を入れる（空き枠） | 理由: Verified | " + proposal, out)
         self.assertIn("- Review handoff | codex | next", out)
         row = next(line for line in out.splitlines() if handoff in line)
         self.assertEqual("- Current handoff | dots → claude-code | 次: Continue menu change | " + handoff, row)
@@ -492,7 +492,7 @@ class LoopTest(TestCase):
         page = self.call("status", "--project", "demo", "--learning").splitlines()
         begun = self.begin().splitlines()
         self.assertEqual(page[0], begun[0])
-        self.assertEqual("- Shared: Decision criterion Shared | 共通 | 使用 0 | 有用 0 | " + shared, page[1])
+        self.assertEqual("- Shared: Decision criterion Shared | 検証済み | 共通 | 使用 0 | 有用 0 | " + shared, page[1])
         # begin does not read other projects, so it leaves out the global count.
         self.assertEqual(page[1].replace(" | 使用 0 | 有用 0", ""), begun[1])
         self.assertEqual(page[2], begun[2])
@@ -503,26 +503,76 @@ class LoopTest(TestCase):
         self.call("slim", "--project", "demo", "--propose", new, "--remove", old,
                   "--reason", "Checked twice", "--apply")
         out = self.call("status", "--project", "demo", "--learning")
-        self.assertIn("- 「Old rule」を外し、「New rule: Decision criterion New rule」を入れる | 理由: Checked twice | ", out)
+        self.assertIn("- 「Old rule」を外し、「New rule: Decision criterion New rule」（検証済み）を入れる | 理由: Checked twice | ", out)
         # A record that can no longer be read is named by ID instead of failing.
         (self.root/"inbox"/(new + ".md")).write_text("---\ntitle: x\n---\n", encoding="utf-8")
         self.assertIn(f"「Old rule」を外し、{new}を入れる",
                       self.call("status", "--project", "demo", "--learning"))
 
-    def test_shared_page_keeps_only_handoffs_that_need_a_reader(self):
-        old = self.handoff("Old handoff")
-        latest = self.handoff("Latest handoff")
-        out = self.call("status", "--project", "demo", "--learning")
-        self.assertIn("引き継ぎ: 1\n- Latest handoff", out)
-        self.assertNotIn(old, out)
-        self.begin()
-        self.assertIn(latest, self.call("status", "--project", "demo", "--learning"))
+    def page(self):
+        return self.call("status", "--project", "demo", "--learning")
+
+    def test_shared_page_and_begin_keep_every_unreceived_handoff(self):
+        menu = self.handoff("Menu width")
+        self.assertIn(menu, self.page())
+        # Approving another subject from the same sender must not hide the first.
+        sound = self.handoff("Sound twice")
+        out = self.page()
+        self.assertIn("引き継ぎ: 2\n- Sound twice", out)
+        self.assertIn("| " + menu, out)
+        # Reading without an assignee, or starting without finishing, is no receipt.
+        self.begin("look", recipient=None)
+        self.finish("look")
+        begun = self.begin()
+        for ident in (menu, sound):
+            self.assertIn("Handoff: " + ident, begun)
+            self.assertIn(ident, self.page())
+        # One that arrives while the task runs has not been read by it.
+        late = self.handoff("Arrived later")
         self.finish()
-        self.assertIn("引き継ぎ: 0", self.call("status", "--project", "demo", "--learning"))
-        # The full history stays in the ordinary view.
+        out = self.page()
+        self.assertIn("引き継ぎ: 1\n- Arrived later", out)
+        self.assertIn(late, self.begin("next"))
         history = self.call("status", "--project", "demo")
-        self.assertIn(old, history)
-        self.assertIn(latest, history)
+        for ident in (menu, sound, late):
+            self.assertIn(ident, history)
+
+    def test_late_approval_of_an_older_handoff_still_reaches_the_next_task(self):
+        self.call("handoff", "--project", "demo", "--agent", "dots", "--to", "codex", "--title", "Older",
+                  "--done", "Half", "--next", "Finish", "--checks", "None", "--no-git")
+        [path] = (self.root/"inbox").glob("*.md")
+        older = path.stem
+        newer = self.handoff("Newer")
+        self.assertIn(f"- 未承認 | Older | dots → codex | 次: Finish | {older}", self.page())
+        begun = self.begin()
+        self.assertIn(newer, begun)
+        self.assertNotIn(older, begun)
+        self.finish()
+        self.call("promote", older)
+        self.assertIn("引き継ぎ: 1\n- Older", self.page())
+        self.assertIn("Handoff: " + older, self.begin("next"))
+
+    def test_ids_on_the_shared_page_can_be_recalled(self):
+        lesson, shared = self.note("Lesson"), self.note("Shared", "null")
+        mention = self.note("Mention", "null")
+        path = self.root/"lessons"/"success"/(mention + ".md")
+        path.write_text(path.read_text(encoding="utf-8").replace("テスト用の背景。", lesson), encoding="utf-8")
+        handoff = self.handoff()
+        self.call("handoff", "--project", "demo", "--agent", "dots", "--to", "codex", "--title", "Waiting",
+                  "--done", "Half", "--next", "Finish", "--checks", "None", "--no-git")
+        [path] = (self.root/"inbox").glob("*.md")
+        before = snapshot(self.root)
+        for ident in (lesson, shared, handoff):
+            out = self.call("recall", ident, "--project", "demo")
+            self.assertTrue(out.splitlines()[0].startswith("["), out)
+            self.assertIn(ident, out.splitlines()[0])
+        out = self.call("recall", path.stem, "--project", "demo")
+        self.assertTrue(out.startswith("[未承認 / observed] " + path.stem), out)
+        # Only an exact ID reaches unapproved records, and scope still applies.
+        self.assertEqual("見つかりませんでした", self.call("recall", "Waiting", "--project", "demo"))
+        self.assertEqual("見つかりませんでした", self.call("recall", path.stem, "--status", "active"))
+        self.assertNotIn("] " + lesson, self.call("recall", lesson, "--project", "other"))
+        self.assertEqual(before, snapshot(self.root))
 
     def test_shared_page_marks_unapproved_handoffs(self):
         self.call("handoff", "--project", "demo", "--agent", "dots", "--to", "codex", "--title", "New one",
