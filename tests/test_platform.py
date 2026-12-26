@@ -205,6 +205,55 @@ class PlatformTest(TestCase):
                                  env=environment, capture_output=True, timeout=60)
         self.assertEqual(process.returncode, 9, process.stdout)
 
+    def interrupt_generated_write(self, root, name, *args):
+        # Simulate a forced stop at the destination write boundary. Direct
+        # writes have already truncated the file; atomic writes have not.
+        code = """import builtins, os, sys
+from pathlib import Path
+from brain.cli import main
+target = Path(sys.argv.pop(1))
+real_open, real_replace = builtins.open, Path.replace
+def opened(path, mode="r", *args, **kwargs):
+    result = real_open(path, mode, *args, **kwargs)
+    if isinstance(path, (str, Path)) and Path(path) == target and "w" in mode:
+        os._exit(9)
+    return result
+def replaced(path, destination):
+    if Path(destination) == target:
+        os._exit(9)
+    return real_replace(path, destination)
+builtins.open, Path.replace = opened, replaced
+main(sys.argv[1:])
+"""
+        process = subprocess.run([sys.executable, "-c", code, str(root / name),
+                                  "--root", str(root), *args],
+                                 env=dict(os.environ, PYTHONPATH=SCRIPTS),
+                                 capture_output=True, timeout=60)
+        self.assertEqual(process.returncode, 9, process.stdout)
+        self.assertTrue((root / transaction.LOCK).exists())
+        self.assertFalse((root / transaction.JOURNAL).exists())
+        (root / transaction.LOCK).unlink()
+        self.assertIn("No interrupted transaction", run(root, "recover", "--rollback")[1])
+
+    def test_interrupted_init_can_be_repeated_without_empty_instructions(self):
+        root = self.tmp / "new-vault"
+        self.interrupt_generated_write(root, "AGENTS.md", "init")
+        self.assertEqual(run(root, "init")[0], 0)
+        self.assertEqual((root / "AGENTS.md").read_bytes(),
+                         (commands.DEFAULTS / "AGENTS.md").read_text(encoding="utf-8").encode("utf-8"))
+        self.assertEqual(run(root, "validate")[0], 0)
+
+    def test_interrupted_index_preserves_previous_contents(self):
+        index = self.root / "INDEX.md"
+        original = index.read_bytes()
+        source = self.draft("New criterion", "knowledge-20261206-dots-aaaaaa")
+        self.assertEqual(run(self.root, "add", "--from", str(source))[0], 0)
+        self.assertEqual(run(self.root, "promote", "knowledge-20261206-dots-aaaaaa")[0], 0)
+        self.interrupt_generated_write(self.root, "INDEX.md", "index")
+        self.assertEqual(index.read_bytes(), original)
+        self.assertEqual(run(self.root, "index")[0], 0)
+        self.assertIn("New criterion", index.read_text(encoding="utf-8"))
+
     def test_forced_stop_then_documented_recovery(self):
         source = str(self.draft("One", "knowledge-20261206-dots-aaaaaa"))
         before = snapshot(self.root)
