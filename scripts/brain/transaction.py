@@ -10,15 +10,19 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path, PurePosixPath
-from tempfile import NamedTemporaryFile
+import stat
 import time
+import uuid
 
 from . import schema
 
 LOCK = ".brain-transaction.lock"
 JOURNAL = ".brain-transaction.json"
+INTERRUPTED = "Interrupted transaction; use brain recover --rollback"
 BUSY = "Vault busy or interrupted; inspect the transaction lock"
 WAIT = 3.0  # seconds to wait for another short read or write
+PAUSE = 0.05
+SHARING = (32, 33)  # Windows: sharing violation, lock violation
 
 
 def _safe(root: Path, rel: str) -> Path:
@@ -73,17 +77,32 @@ def _decode(data):
     return base64.b64decode(data, validate=True)
 
 
-def _patient(action):
-    """Windows refuses to replace, delete or create a file that another process
-    has open for a moment. Elsewhere a permission error is a real one."""
+def _in_use(error, path):
+    """True only if another process has the file open, which passes by itself."""
+    code = getattr(error, "winerror", None)  # Only Windows sets it.
+    if code in SHARING:
+        return True
+    # Replacing an open file is reported as "access denied", like a missing
+    # permission. Renaming the file to itself tells the two apart.
+    try:
+        if code != 5 or path.stat().st_file_attributes & stat.FILE_ATTRIBUTE_READONLY:
+            return False
+        os.rename(path, path)
+    except OSError as probe:
+        return probe.winerror in SHARING
+    return True  # It was closed in the meantime.
+
+
+def _patient(action, path):
+    """Repeat a replace or delete that Windows refuses while path is in use."""
     deadline = time.monotonic() + WAIT
     while True:
         try:
             return action()
-        except PermissionError:
-            if os.name != "nt" or time.monotonic() >= deadline:
+        except PermissionError as error:
+            if time.monotonic() >= deadline or not _in_use(error, path):
                 raise
-            time.sleep(0.05)
+            time.sleep(PAUSE)
 
 
 def _read(path):
@@ -92,66 +111,98 @@ def _read(path):
 
 def _atomic_write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=path.parent, delete=False) as f:
-        tmp = Path(f.name)
-        try:
+    # tempfile can retry forever in a folder Windows does not let us write to.
+    tmp = path.parent / ("tmp" + uuid.uuid4().hex)
+    try:
+        with tmp.open("xb") as f:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        except BaseException:
-            f.close()
-            tmp.unlink(missing_ok=True)
-            raise
-    try:
-        _patient(lambda: tmp.replace(path))
+        _patient(lambda: tmp.replace(path), path)
     finally:
         tmp.unlink(missing_ok=True)
 
 
 def _set(path, data):
     if data is None:
-        _patient(lambda: path.unlink(missing_ok=True))
+        _patient(lambda: path.unlink(missing_ok=True), path)
     else:
         _atomic_write(path, data)
+
+
+def _identity(path):
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    return info.st_ino, info.st_mtime_ns, info.st_size
 
 
 def check_idle(root, recovering=False):
     lock = _safe(root, LOCK)
     journal = _safe(root, JOURNAL)
     deadline = time.monotonic() + WAIT
-    while lock.exists():
-        if time.monotonic() >= deadline:
+    while True:
+        # A writer holds the lock for as long as its journal exists. So only the
+        # same journal seen before and after a missing lock was left behind.
+        left = _identity(journal)
+        if not lock.exists():
+            if recovering or left is None:
+                return
+            if _identity(journal) == left:
+                raise ValueError(INTERRUPTED)
+        elif time.monotonic() >= deadline:
             raise ValueError(BUSY)
-        time.sleep(0.05)
-    if journal.exists() and not recovering:
-        raise ValueError("Interrupted transaction; use brain recover --rollback")
+        else:
+            time.sleep(PAUSE)
+
+
+def _create(path):
+    return os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+
+
+def _can_create(folder):
+    probe = folder / (LOCK + uuid.uuid4().hex)
+    try:
+        os.close(_create(probe))
+    except PermissionError:
+        return False
+    probe.unlink(missing_ok=True)
+    return True
+
+
+def _acquire(lock):
+    deadline = time.monotonic() + WAIT
+    while True:
+        try:
+            return _create(lock)
+        except FileExistsError as exc:
+            if time.monotonic() >= deadline:
+                raise ValueError(BUSY) from exc
+        except PermissionError:
+            # Windows refuses the name while the previous lock is going away.
+            if os.name != "nt" or time.monotonic() >= deadline or not _can_create(lock.parent):
+                raise
+        time.sleep(PAUSE)
 
 
 @contextmanager
 def locked(root, dry_run=False, recovering=False):
-    check_idle(root, recovering)
     if dry_run:
+        check_idle(root, recovering)
         yield
         return
     root.mkdir(parents=True, exist_ok=True)
     lock = _safe(root, LOCK)
-    deadline = time.monotonic() + WAIT
-    while True:
-        try:
-            fd = _patient(lambda: os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-            break
-        except FileExistsError as exc:
-            if time.monotonic() >= deadline:
-                raise ValueError(BUSY) from exc
-            time.sleep(0.05)
+    fd = _acquire(lock)
     try:
         with os.fdopen(fd, "w", encoding="ascii") as f:
             f.write(str(os.getpid()))
         if _safe(root, JOURNAL).exists() and not recovering:
-            raise ValueError("Interrupted transaction; use brain recover --rollback")
+            raise ValueError(INTERRUPTED)
         yield
     finally:
-        _patient(lambda: lock.unlink(missing_ok=True))
+        _patient(lambda: lock.unlink(missing_ok=True), lock)
 
 
 def _validated_rows(root, rows):
@@ -215,9 +266,9 @@ def apply(root, changes, dry_run, out):
         # If rollback itself fails or conflicts, retain the journal and
         # refuse further CLI operations until recovery is explicitly done.
         _restore(root, rows)
-        _patient(journal.unlink)
+        _patient(journal.unlink, journal)
         raise
-    _patient(journal.unlink)
+    _patient(journal.unlink, journal)
 
 
 def recover(root, dry_run, out):
@@ -227,5 +278,5 @@ def recover(root, dry_run, out):
     rows = _validated_rows(root, json.loads(journal.read_text(encoding="utf-8")))
     _restore(root, rows, dry_run, out)
     if not dry_run:
-        _patient(journal.unlink)
+        _patient(journal.unlink, journal)
         out("Recovery completed")

@@ -202,6 +202,7 @@ brain validate
 復旧中に想定外の変更を見つけた場合は、そのファイルを上書きしません。強制終了で
 `.brain-transaction.lock` が残ったときは、記録したPIDの処理が終了し、ほかの処理が
 ないことを確認してからそのロックだけを外し、recoverを実行してください。
+`No interrupted transaction` と出たら、戻す変更はありません。validateで確かめて作業を続けられます。
 復旧できるまでジャーナルを消さないでください。既存の保存庫では
 `.brain-transaction.json` と `.brain-transaction.lock` をGitの除外対象に加えます。
 ジャーナルには私用知見も含むためコミットしないでください。ほかのAIの保存と短く
