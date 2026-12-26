@@ -38,7 +38,7 @@ The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
 
 ## Not built yet
 
-The CLI does not call an AI model or choose a lesson on its own. Simpler shared views and wider real-world compatibility testing are future work.
+The CLI does not call an AI model or choose a lesson on its own. Simpler shared views and real-world trials are future work.
 
 ## Try a handoff
 
@@ -225,8 +225,8 @@ and no other process is using the vault before removing **only that stale
 lock file**, then run recovery. Keep the journal until recovery succeeds.
 Do not commit the journal or lock (add `.brain-transaction.json` and
 `.brain-transaction.lock` to existing vaults' ignore rules). These files can
-contain private note data. Use one writer per vault; manual Git/file-system
-changes and power loss are not covered by this transaction.
+contain private note data. When saves by several agents briefly overlap, each
+waits up to three seconds for its turn. Manual Git/file-system changes and power loss are not covered by this transaction.
 
 ### Archive and restore (0.7)
 
