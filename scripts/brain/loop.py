@@ -172,8 +172,7 @@ def show_open_tasks(root, project, limit, out):
     suffix = f" (表示 {limit}/{count})" if count > limit else ""
     out(f"未完了タスク: {count}{suffix}")
     for ident, value in opened[:limit]:
-        goal = " ".join(value["goal"].split())
-        out(f"タスク | {ident} | {value['to'] or '担当なし'} | {goal}")
+        out(f"- {focus.one_line(value['goal'])} | {value['to'] or '担当なし'} | {ident}")
 
 
 def safe_record(root, entry):
@@ -211,9 +210,9 @@ def used_record(root, records, ident, project):
         return False
 
 
-def handoff_valid(root, entry, project, recipient=None):
+def handoff_valid(root, entry, project, recipient=None, status="active"):
     return (safe_record(root, entry) and not checks.validate_entry(entry)
-            and entry.meta["status"] == "active" and entry.meta.get("project") == project
+            and entry.meta["status"] == status and entry.meta.get("project") == project
             and "handoff" in entry.meta["tags"]
             and (recipient is None or "to-" + recipient in entry.meta["tags"]))
 
@@ -231,6 +230,33 @@ def latest_handoffs(root, entries, project, recipient=None):
         str(entry.meta["updated"]),
         next((t for t in entry.meta["tags"] if t.startswith("utc-")), ""),
         entry.id), reverse=True)
+
+
+def received_handoffs(project_tasks):
+    """Handoffs an assigned task has already read and finished with."""
+    return {ident for t in project_tasks.values()
+            if t["status"] == "finished" and t["to"] is not None
+            for ident in t["handoffs"]}
+
+
+def show_open_handoffs(root, entries, project, recipient, limit, out):
+    """What still needs a reader: unapproved, or the latest one not yet used."""
+    waiting = [entry for entry in entries
+               if handoff_valid(root, entry, project, recipient, "candidate")]
+    waiting.sort(key=transfer.recorded_order, reverse=True)
+    try:
+        received = received_handoffs(load_tasks(root, project)[project])
+    except (OSError, ValueError, TypeError):
+        received = set()  # The task section already reports the broken record.
+    rows = [(entry, "未承認 | ") for entry in waiting]
+    rows += [(entry, "") for entry in latest_handoffs(root, entries, project, recipient)
+             if entry.id not in received]
+    out(f"引き継ぎ: {len(rows)}" + (f" (表示 {limit}/{len(rows)})" if len(rows) > limit else ""))
+    for entry, state in rows[:limit]:
+        route = transfer.handoff_route(entry)
+        direction = f"{route[1]} → {route[2]}" if route else "宛先不明"
+        following = focus.one_line(sections(entry.body)[schema.SECTIONS[3]])
+        out(f"- {state}{focus.one_line(entry.meta['title'])} | {direction} | 次: {following} | {entry.id}")
 
 
 def show_handoff(entry, out):
@@ -268,9 +294,7 @@ def begin(args, root, today, tasks, records, out):
         value["to"] = args.to
     recipient = value["to"]
     latest = latest_handoffs(root, records.values(), project, recipient)
-    received = {ident for t in project_tasks.values()
-                if t["status"] == "finished" and t["to"] is not None
-                for ident in t["handoffs"]}
+    received = received_handoffs(project_tasks)
     displayed = [(entry, entry.id in received and entry.id not in value["handoffs"])
                  for entry in latest]
     for entry, elsewhere in displayed:

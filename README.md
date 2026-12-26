@@ -38,7 +38,7 @@ The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
 
 ## Not built yet
 
-The CLI does not call an AI model or choose a lesson on its own. Simpler shared views and real-world trials are future work.
+The CLI does not call an AI model or choose a lesson on its own. Real-world trials are future work.
 
 ## Try a handoff
 
@@ -104,8 +104,14 @@ The user should review the exact IDs, reasons and preview before applying.
 This is a workflow convention, not access control. 0.6 records use and helpfulness,
 and 0.7 stores explicit proposals for human review; none are accepted automatically. Archive and restore are described below.
 unpinning leaves the original searchable. Review after each real task yourself.
-`status --learning` shows the same selection and pending proposals, followed by
-unfinished tasks (ID, assignee, goal) and one-line handoffs with sender and recipient.
+`status --learning` is the one page a person and an agent both read before work:
+the selection, a pending proposal, unfinished tasks and handoffs, one line each.
+Every line starts with the content and ends with the ID. A recorded mistake reads
+`title → prevention`, other lessons `title: summary`; `slim` and `loop begin` use
+the same lines. Find symptoms, evidence and file locations with `context` and `recall`.
+Not-helpful counts appear only when there are any. Handoffs are limited to unapproved
+ones and the latest that no finished, assigned task has received; ordinary `status`
+keeps the full history.
 `--limit` limits the displayed task and handoff rows separately; the task count
 remains the actual total for the project. `--to` still filters handoffs only.
 `common` is a shared lesson scope, not a task project. The existing default status

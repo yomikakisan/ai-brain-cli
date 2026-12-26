@@ -1,7 +1,7 @@
 """Project-scoped handoffs and lessons with a human review step."""
 from datetime import datetime, timezone
 from . import checks, commands, schema, gitinfo, focus
-from .entry import sections
+from .entry import load_all, sections
 
 COMMANDS = ("handoff", "mistake", "context", "status")
 
@@ -79,12 +79,12 @@ def run(args, root, today, out):
         return record(args, root, today, out)
     if args.limit < 1 or getattr(args, "chars", 1) < 1:
         raise commands.BrainError("Expected a positive limit")
-    learning = args.cmd == "status" and args.learning
-    if learning:
+    if args.cmd == "status" and args.learning:
         from . import loop
         focus.show(root, args.project, out)
         loop.show_open_tasks(root, args.project, args.limit, out)
-        out("Handoffs:")
+        loop.show_open_handoffs(root, load_all(root)[0], args.project, args.to, args.limit, out)
+        return
     rows = []
     for status in (["candidate", "active"] if args.cmd == "status" else ["active"]):
         hits = commands.search(root, [], status=status, project=args.project, limit=None)
@@ -119,11 +119,6 @@ def run(args, root, today, out):
                       f"({item.id})")
             if handoff:
                 header += gitinfo.display(tags)
-            if learning:
-                route = handoff_route(item)
-                header += f" | {route[1]} → {route[2]}" if route else " | route unavailable"
-                rows.append(" ".join(header.split()))
-                continue
             values = sections(item.body)
             if handoff:
                 labels = ["Done", "Route", "Checks", "Next", "Blockers"]
@@ -133,6 +128,6 @@ def run(args, root, today, out):
                 labels = ["Summary", "Background", "Evidence", "Usage", "Notes"]
             rows.append(header + "\n" + "\n".join(
                 f"{label}: {values[key].strip()}" for label, key in zip(labels, schema.SECTIONS)))
-    result = ("\n" if learning else "\n\n").join(rows[:args.limit]) or "No matching records."
+    result = "\n\n".join(rows[:args.limit]) or "No matching records."
     budget = getattr(args, "chars", len(result))
     out(result if len(result) <= budget else result[:budget-1] + "…")

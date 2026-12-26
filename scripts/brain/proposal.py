@@ -55,11 +55,24 @@ def load(root, project):
     return [(p.stem,read(root,project,p.stem)) for p in sorted(base.glob("*.json"))]
 
 
-def show(root, project, out):
+def exchange(p, records):
+    """Say what goes out and what comes in, by content instead of by ID."""
+    def readable(ident, text):
+        entry = records.get(ident)
+        return f"「{text(entry)}」" if entry and not checks.validate_entry(entry) else ident
+    added = readable(p["candidate"], focus.headline)
+    if not p["remove"]:
+        return f"{added}を入れる（空き枠）"
+    removed = readable(p["remove"], lambda entry: focus.one_line(entry.meta["title"]))
+    return f"{removed}を外し、{added}を入れる"
+
+
+def show(root, project, records, out):
     try:
         pending = [(ident,p) for ident,p in load(root,project) if p["decision"] == "pending"]
+        out(f"提案: {len(pending)}")
         for ident,p in pending:
-            out(f"提案 | {ident} | {p['remove'] or '空き枠'} → {p['candidate']} | {p['reason']}")
+            out(f"- {exchange(p,records)} | 理由: {p['reason']} | {ident}")
         if len(pending) > 1:
             out("複数の未決提案があります。brain validateで確認してください")
     except (ValueError,OSError,TypeError) as exc:
@@ -152,7 +165,7 @@ def propose(args,root,today,out):
         focus.render(root,states,records,project,out)
         out(f"New: {entry.id} | {focus.display_summary(entry)}")
         out(f"Proposal ID: {ident}")
-        out(f"提案 | {args.remove or '空き枠'} → {entry.id} | {data['reason']}")
+        out(f"提案 | {exchange(data,records)} | 理由: {data['reason']}")
         transaction.apply(root,{path_for(root,project,ident):archive.json_bytes(data)},not args.apply,out)
         out("Proposal recorded (no knowledge changed)" if args.apply else "Preview only; use --apply to record proposal")
 
@@ -183,8 +196,9 @@ def decide(args,root,today,out):
         states=focus.load_states(root)
         changes={}
         old=args.remove if args.remove is not None else p["remove"]
-        focus.render(root,states,records,project,out)
-        out(f"Proposal: {args.id} | {p['reason']}")
+        if not args.apply:
+            focus.render(root,states,records,project,out)
+        out(f"Proposal: {args.id} | {exchange(dict(p,remove=args.remove or p['remove']),records)} | 理由: {p['reason']}")
         if args.reject:
             # Stale proposals can always be closed without altering changed originals.
             entry=records.get(p["candidate"])
@@ -228,3 +242,6 @@ def decide(args,root,today,out):
         changes[path_for(root,project,args.id)]=archive.json_bytes(p)
         transaction.apply(root,changes,not args.apply,out)
         out("Decision applied" if args.apply else "Preview only; a human must review and use --apply")
+        if args.apply:
+            # Show the list as it is now, not the one the decision replaced.
+            focus.render(root,focus.load_states(root,project),focus.record_map(load_all(root)[0]),project,out)

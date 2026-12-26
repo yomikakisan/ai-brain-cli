@@ -34,8 +34,8 @@ class DecideTest(TestCase):
         self.assertEqual(before,snapshot(self.root))
         self.suggest(new)
         pending=snapshot(self.root)
-        self.assertIn(new,self.slim())
-        self.assertIn("提案",self.call("status","--project","demo","--learning"))
+        self.assertIn("提案: 1\n- 「New criterion",self.slim())
+        self.assertIn("を入れる（空き枠） | 理由: ",self.call("status","--project","demo","--learning"))
         self.assertTrue((self.root/"inbox"/(new+".md")).exists())
         self.decide(new,"--accept",apply=False)
         self.assertEqual(pending,snapshot(self.root))
@@ -149,8 +149,21 @@ class DecideTest(TestCase):
         self.call("loop","finish","--project","demo","--task","two","--checks","Passed","--used",new)
         self.call("restore",previous,"--apply")
         self.apply("demo","--add",previous)
-        self.assertIn("使用 1 | 有用 1",next(line for line in self.slim().splitlines() if line.startswith(previous+" |")))
+        self.assertIn("使用 1 | 有用 1",next(line for line in self.slim().splitlines() if line.endswith("| "+previous)))
         self.call("validate")
+
+    def test_applied_decision_ends_with_the_new_list(self):
+        old=self.note("Old rule")
+        self.apply("demo","--add",old)
+        new=self.note("New rule",approve=False)
+        self.suggest(new,old)
+        preview=self.decide(new,"--accept",apply=False)
+        self.assertTrue(preview.startswith("demo: 1/7"),preview)
+        self.assertIn("- Old rule",preview)
+        applied=self.decide(new,"--accept")
+        self.assertIn("Decision applied\ndemo: 1/7",applied)
+        self.assertIn("- New rule",applied)
+        self.assertNotIn("- Old rule",applied)
 
     def test_changed_selected_source_is_stale_even_same_focus_json(self):
         old=self.note("Original")
@@ -183,7 +196,7 @@ class DecideTest(TestCase):
         self.call("restore",common,"--apply")
         self.apply("common","--add",common)
         for ident in (old,common):
-            self.assertIn("使用 1 | 有用 0",next(line for line in self.slim().splitlines() if line.startswith(ident+" |")))
+            self.assertIn("使用 1 | 有用 0",next(line for line in self.slim().splitlines() if line.endswith("| "+ident)))
         self.call("validate")
 
     def test_finish_accepts_candidate_promoted_during_task(self):
