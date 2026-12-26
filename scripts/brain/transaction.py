@@ -11,11 +11,14 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
+import time
 
 from . import schema
 
 LOCK = ".brain-transaction.lock"
 JOURNAL = ".brain-transaction.json"
+BUSY = "Vault busy or interrupted; inspect the transaction lock"
+WAIT = 3.0  # seconds to wait for another short read or write
 
 
 def _safe(root: Path, rel: str) -> Path:
@@ -70,6 +73,19 @@ def _decode(data):
     return base64.b64decode(data, validate=True)
 
 
+def _patient(action):
+    """Windows refuses to replace, delete or create a file that another process
+    has open for a moment. Elsewhere a permission error is a real one."""
+    deadline = time.monotonic() + WAIT
+    while True:
+        try:
+            return action()
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+
+
 def _read(path):
     return path.read_bytes() if path.exists() else None
 
@@ -87,14 +103,14 @@ def _atomic_write(path, data):
             tmp.unlink(missing_ok=True)
             raise
     try:
-        tmp.replace(path)
+        _patient(lambda: tmp.replace(path))
     finally:
         tmp.unlink(missing_ok=True)
 
 
 def _set(path, data):
     if data is None:
-        path.unlink(missing_ok=True)
+        _patient(lambda: path.unlink(missing_ok=True))
     else:
         _atomic_write(path, data)
 
@@ -102,8 +118,11 @@ def _set(path, data):
 def check_idle(root, recovering=False):
     lock = _safe(root, LOCK)
     journal = _safe(root, JOURNAL)
-    if lock.exists():
-        raise ValueError("Vault busy or interrupted; inspect the transaction lock")
+    deadline = time.monotonic() + WAIT
+    while lock.exists():
+        if time.monotonic() >= deadline:
+            raise ValueError(BUSY)
+        time.sleep(0.05)
     if journal.exists() and not recovering:
         raise ValueError("Interrupted transaction; use brain recover --rollback")
 
@@ -116,10 +135,15 @@ def locked(root, dry_run=False, recovering=False):
         return
     root.mkdir(parents=True, exist_ok=True)
     lock = _safe(root, LOCK)
-    try:
-        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError as exc:
-        raise ValueError("Vault busy or interrupted; inspect the transaction lock") from exc
+    deadline = time.monotonic() + WAIT
+    while True:
+        try:
+            fd = _patient(lambda: os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+            break
+        except FileExistsError as exc:
+            if time.monotonic() >= deadline:
+                raise ValueError(BUSY) from exc
+            time.sleep(0.05)
     try:
         with os.fdopen(fd, "w", encoding="ascii") as f:
             f.write(str(os.getpid()))
@@ -127,7 +151,7 @@ def locked(root, dry_run=False, recovering=False):
             raise ValueError("Interrupted transaction; use brain recover --rollback")
         yield
     finally:
-        lock.unlink(missing_ok=True)
+        _patient(lambda: lock.unlink(missing_ok=True))
 
 
 def _validated_rows(root, rows):
@@ -191,9 +215,9 @@ def apply(root, changes, dry_run, out):
         # If rollback itself fails or conflicts, retain the journal and
         # refuse further CLI operations until recovery is explicitly done.
         _restore(root, rows)
-        journal.unlink()
+        _patient(journal.unlink)
         raise
-    journal.unlink()
+    _patient(journal.unlink)
 
 
 def recover(root, dry_run, out):
@@ -203,5 +227,5 @@ def recover(root, dry_run, out):
     rows = _validated_rows(root, json.loads(journal.read_text(encoding="utf-8")))
     _restore(root, rows, dry_run, out)
     if not dry_run:
-        journal.unlink()
+        _patient(journal.unlink)
         out("Recovery completed")

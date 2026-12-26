@@ -1,6 +1,7 @@
 """Separate processes sharing one vault, as a person and several agents do."""
 from pathlib import Path
 from unittest import TestCase
+from unittest.mock import patch
 import os
 import subprocess
 import sys
@@ -55,31 +56,45 @@ class PlatformTest(TestCase):
         self.assertEqual(sorted(p.name for p in self.root.glob(".brain-transaction*")), [])
         self.assertIn("codex", task.read_text(encoding="utf-8"))
 
-    def test_readers_and_writers_never_break_the_vault(self):
-        tasks = [f"work-{number}" for number in range(8)]
+    def test_overlapping_writers_and_a_reader_all_finish(self):
+        """Four agents save while a person keeps the shared page open."""
+        begin = ("loop", "begin", "--project", "demo", "--goal", "Check", "--task")
+        self.assertEqual(run(self.root, *begin, "shared")[0], 0)
         stop = threading.Event()
         reads = []
 
         def read():
             while not stop.is_set():
-                reads.append(run(self.root, "status", "--project", "demo", "--learning")[1])
+                reads.append(run(self.root, "status", "--project", "demo", "--learning"))
 
         reader = threading.Thread(target=read)
         reader.start()
         try:
-            writers = [self.start("--root", str(self.root), "loop", "begin", "--project", "demo",
-                                  "--task", task, "--goal", "Check") for task in tasks]
-            results = [(process.communicate(timeout=120)[0].decode("utf-8"), process.returncode)
-                       for process in writers]
+            for turn in range(5):
+                writers = [self.start("--root", str(self.root), *begin, f"work-{turn}-{number}")
+                           for number in range(2)]
+                writers += [self.start("--root", str(self.root), *begin, "shared", "--to", agent)
+                            for agent in ("codex", "claude-code")]
+                for process in writers:
+                    out = process.communicate(timeout=60)[0].decode("utf-8")
+                    self.assertEqual(process.returncode, 0, out)
         finally:
             stop.set()
             reader.join()
-        for out, code in results:
-            if code:
-                self.assertIn("Vault busy", out)
+        self.assertTrue(reads)
+        self.assertEqual([out for code, out in reads
+                          if code or "Errno" in out or "WinError" in out], [])
         self.assertEqual(sorted(p.name for p in self.root.glob(".brain-transaction*")), [])
-        self.assertEqual([out for out in reads if "Errno" in out or "WinError" in out], [])
-        saved = {p.stem for p in (self.root / "state/projects/demo/tasks").glob("*.json")}
-        self.assertEqual(saved, {task for task, (_, code) in zip(tasks, results) if code == 0})
+        self.assertEqual(len(list((self.root / "state/projects/demo/tasks").glob("*.json"))), 11)
         code, out = run(self.root, "validate")
         self.assertEqual(code, 0, out)
+
+    def test_a_lock_left_behind_is_still_reported_and_kept(self):
+        lock = self.root / ".brain-transaction.lock"
+        lock.write_text("123", encoding="ascii")
+        before = snapshot(self.root)
+        with patch("brain.transaction.WAIT", 0.1):
+            code, out = run(self.root, "status", "--project", "demo")
+        self.assertEqual(code, 1)
+        self.assertIn("Vault busy or interrupted", out)
+        self.assertEqual(before, snapshot(self.root))

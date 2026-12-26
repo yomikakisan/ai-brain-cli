@@ -96,11 +96,11 @@ class ArchiveTest(TestCase):
         refs=self.root/"skills"/"review"/"references.md"
         guide=refs.with_name("SKILL.md")
         guide_bytes=guide.read_bytes()
-        self.assertIn(ident,refs.read_text())
+        self.assertIn(ident,refs.read_text(encoding="utf-8"))
         self.archive(ident)
-        self.assertNotIn(ident,refs.read_text())
+        self.assertNotIn(ident,refs.read_text(encoding="utf-8"))
         self.call("restore",ident,"--apply")
-        self.assertIn(ident,refs.read_text())
+        self.assertIn(ident,refs.read_text(encoding="utf-8"))
         self.assertEqual(guide_bytes,guide.read_bytes())
         self.call("validate")
 

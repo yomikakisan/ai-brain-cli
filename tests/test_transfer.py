@@ -72,13 +72,13 @@ class TransferTest(TestCase):
         self.cli(*args)
         guide = folder / "SKILL.md"
         refs = folder / "references.md"
-        self.assertIn("references.md", guide.read_text())
+        self.assertIn("references.md", guide.read_text(encoding="utf-8"))
         guide.write_text("custom")
         second = self.candidate("--title", "Another", "--next", "retry")
         self.cli("promote", second.stem, "--skill", "ui-review")
         for item in (note, second):
             self.assertIn(item.stem, refs.read_text(encoding="utf8"))
-        self.assertEqual(guide.read_text(), "custom")
+        self.assertEqual(guide.read_text(encoding="utf-8"), "custom")
         self.assertEqual(self.cli("skills", "sync"), "")
         self.cli("validate")
 
@@ -93,7 +93,7 @@ class TransferTest(TestCase):
         refs.write_text("manual")
         self.cli("promote", note.stem, "--skill", "ui", expected=1)
         self.assertTrue(note.exists())
-        self.assertEqual(refs.read_text(), "manual")
+        self.assertEqual(refs.read_text(encoding="utf-8"), "manual")
 
     def test_checkout(self):
         import subprocess

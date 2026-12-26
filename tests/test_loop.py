@@ -143,7 +143,7 @@ class LoopTest(TestCase):
         after = snapshot(self.root)
         self.assertEqual(set(after) - set(before), {"state/projects/demo/tasks/work.json"})
         self.begin(recipient="dots")
-        self.assertEqual(json.loads(self.task("demo","work").read_text())["to"], "dots")
+        self.assertEqual(json.loads(self.task("demo","work").read_text(encoding="utf-8"))["to"], "dots")
         self.begin(goal="Different goal", success=False)
         self.finish()
         done = snapshot(self.root)
@@ -245,7 +245,7 @@ class LoopTest(TestCase):
         self.assertIn("Next: proposal status unavailable", out)
         self.assertIn("brain validate", out)
         self.assertNotIn("--propose", out)
-        self.assertEqual(json.loads(self.task("demo", "work").read_text())["status"], "finished")
+        self.assertEqual(json.loads(self.task("demo", "work").read_text(encoding="utf-8"))["status"], "finished")
         self.assertEqual(before[path.relative_to(self.root).as_posix()],
                          snapshot(self.root)[path.relative_to(self.root).as_posix()])
 
@@ -368,7 +368,7 @@ class LoopTest(TestCase):
             self.begin(task)
             self.finish(task,"demo","--candidate",candidate)
         path = self.task("demo","two")
-        payload = json.loads(path.read_text())
+        payload = json.loads(path.read_text(encoding="utf-8"))
         payload["candidate"] = a
         path.write_text(json.dumps(payload),encoding="utf8")
         self.assertIn("Candidate already linked",self.call("validate",success=False))

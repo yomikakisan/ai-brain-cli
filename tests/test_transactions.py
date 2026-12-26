@@ -95,14 +95,14 @@ class RecoveryTest(TestCase):
         code, out = run(self.root, "promote", ident)
         self.assertNotEqual(code, 0, out)
         self.assertEqual(snapshot(self.root), before)
-        self.assertEqual(outside.read_text(), "untouched")
+        self.assertEqual(outside.read_text(encoding="utf-8"), "untouched")
 
     def test_interrupted_skill_sync_can_be_rolled_back(self):
         self.assertEqual(self.add_draft()[0], 0)
         [ident] = self.inbox_ids()
         self.assertEqual(run(self.root, "promote", ident)[0], 0)
         note = self.root / "lessons" / "success" / (ident + ".md")
-        note.write_text(note.read_text().replace("tags:\n", "tags:\n- skill=review\n"), encoding="utf-8")
+        note.write_text(note.read_text(encoding="utf-8").replace("tags:\n", "tags:\n- skill=review\n"), encoding="utf-8")
         before = snapshot(self.root)
         replace = Path.replace
 
