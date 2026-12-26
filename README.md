@@ -38,7 +38,7 @@ The CLI runs locally with Python 3.11+ and PyYAML. No API keys or model calls.
 
 ## Not built yet
 
-The CLI does not call an AI model or choose a lesson on its own. Simpler shared views and real-world trials are future work.
+The CLI does not call an AI model or choose a lesson on its own. Real-world trials are future work.
 
 ## Try a handoff
 
@@ -104,8 +104,14 @@ The user should review the exact IDs, reasons and preview before applying.
 This is a workflow convention, not access control. 0.6 records use and helpfulness,
 and 0.7 stores explicit proposals for human review; none are accepted automatically. Archive and restore are described below.
 unpinning leaves the original searchable. Review after each real task yourself.
-`status --learning` shows the same selection and pending proposals, followed by
-unfinished tasks (ID, assignee, goal) and one-line handoffs with sender and recipient.
+`status --learning` is the one page a person and an agent both read before work:
+the selection, a pending proposal, unfinished tasks and handoffs, one line each.
+Every line starts with the content and ends with the ID. A recorded mistake reads
+`title: symptom → prevention`, other lessons `title: summary`, then the kind of
+evidence; `slim` and `loop begin` use the same lines. Not-helpful and unrated counts
+appear only when there are any. Look up a listed lesson or handoff with
+`brain recall ID` (unapproved ones are marked `未承認`). Handoffs stay listed until a finished, assigned task explicitly records using them
+with `--used ID`; ordinary `status` keeps the full history.
 `--limit` limits the displayed task and handoff rows separately; the task count
 remains the actual total for the project. `--to` still filters handoffs only.
 `common` is a shared lesson scope, not a task project. The existing default status
@@ -131,14 +137,18 @@ brain status --project demo --learning
 ```
 
 Use one task ID per real task. Begin with the same ID and goal to resume; the
-recipient can change. It shows the selected lessons and the newest approved
-project handoff for each sender/recipient route, filtered by the selected
-recipient. A handoff seen by a finished
-assigned task is shown as a received title to other tasks; a task that saw it
-can reread its contents. Unassigned tasks do not mark handoffs as received.
+recipient can change. It shows the selected lessons and every approved
+project handoff not yet received, filtered by the selected recipient. A backlog of
+more than five is shown as one line per handoff, with IDs for `brain recall ID`.
+The latest received title per route can be shown to other tasks; the task that
+received it can reread its contents. Display alone is not receipt. At finish,
+include `--used HANDOFF_ID` only for an approved handoff actually used by the
+assigned recipient. Unassigned tasks cannot mark handoffs as received. Existing
+finished receipts are preserved; no migration is needed.
 
 A plain finish with checks only is valid. Repeat `--used ID` for each approved
-record that was actually used; do not count mere display. For a used record,
+record that was actually used; do not count mere display. Handoff receipts are
+recorded separately and are not rated or counted as lessons. For a used lesson,
 `--helped ID` requires a concrete single-line `--evidence`; `--not-helped ID`
 means it was used but not helpful. Used records without either rating are
 unassessed. Repeated IDs count once per completed task. A completed task

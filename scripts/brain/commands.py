@@ -281,7 +281,7 @@ def cmd_dedup(root: Path, out) -> bool:
 
 # ---- search ----
 
-def search(root: Path, terms: list[str], status: str = "active", limit: int = 5,
+def search(root: Path, terms: list[str], status: str | None = "active", limit: int = 5,
            category: str | None = None, tag: str | None = None, project: str | None = None) -> list[Entry]:
     from unicodedata import normalize
 
@@ -290,14 +290,17 @@ def search(root: Path, terms: list[str], status: str = "active", limit: int = 5,
     hits = []
     for e in entries:
         m = e.meta
-        if m.get("status") != status:
+        # The shared page also lists unapproved IDs, so an exact ID may name one.
+        named = e.id in terms
+        if m.get("status") != (status or "active") and not (
+                named and status is None and m.get("status") == "candidate"):
             continue
         if category and m.get("category") != category:
             continue
         if tag and tag not in (m.get("tags") or []):
             continue
         if project and m.get("project") != project:
-            shared = (m.get("project") is None and status == "active"
+            shared = (m.get("project") is None and m.get("status") == "active"
                       and "handoff" not in (m.get("tags") or []))
             if not shared:
                 continue
@@ -305,10 +308,11 @@ def search(root: Path, terms: list[str], status: str = "active", limit: int = 5,
             m.get("title", ""), m.get("category", ""), " ".join(m.get("tags") or []),
             m.get("project") or "", e.body, m.get("updated", ""), m.get("status", ""),
         ))).casefold()
-        if all(t in hay for t in terms):
+        if all(t == e.id or t in hay for t in terms):
             hits.append(e)
     hits.sort(key=lambda e: e.id)
     hits.sort(key=lambda e: str(e.meta.get("updated", "")), reverse=True)
+    hits.sort(key=lambda e: e.id not in terms)
     return hits[:limit]
 
 
@@ -319,7 +323,8 @@ def cmd_search(root: Path, terms, status, limit, category, tag, project, out) ->
         return
     for e in hits:
         m = e.meta
-        out(f"[{m.get('evidence')}] {e.id}  更新 {m.get('updated')}")
+        state = "未承認 / " if m.get("status") == "candidate" and status is None else ""
+        out(f"[{state}{m.get('evidence')}] {e.id}  更新 {m.get('updated')}")
         out(f"  {m.get('title')}")
         out(f"  要点: {summary_line(e.body)}")
         out(f"  {e.rel}")

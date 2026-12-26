@@ -10,6 +10,7 @@ from .entry import load_all, sections, summary_line
 
 LIMIT = 7
 COMMON = "common"
+EVIDENCE = {"tested": "検証済み", "sourced": "出典あり", "observed": "観測", "hypothesis": "仮説"}
 
 
 def register(sub):
@@ -146,6 +147,20 @@ def display_summary(entry):
     return summary
 
 
+def one_line(text):
+    return " ".join(text.split())
+
+
+def evidence(entry):
+    return EVIDENCE[entry.meta["evidence"]]
+
+
+def headline(entry):
+    """The title and what to act on; a mistake keeps its symptom and prevention."""
+    title, summary = one_line(entry.meta["title"]), display_summary(entry)
+    return title if summary in ("", title) else f"{title}: {summary}"
+
+
 def render(root, states, records, project, out, usage_counts=None):
     rows = combined(states, project)
     from . import loop
@@ -154,22 +169,25 @@ def render(root, states, records, project, out, usage_counts=None):
     except ValueError:
         # The knowledge list is still useful if a task record needs repair.
         local_usage = common_usage = None
-    out(f"{project}: {len(rows)}/{LIMIT}")
+    out(f"{project}: {len(rows)}/{LIMIT} いつも見る教訓")
     for scope, row in rows[:LIMIT]:
         ident = row["id"]
+        shared = " | 共通" if scope == COMMON and project != COMMON else ""
         warning = unavailable(root, records, scope, row)
         if warning:
-            out(f"{ident} | {scope} | {warning}")
+            out(f"- {warning}{shared} | {ident}")
             continue
-        entry = records[ident]
-        title = " ".join(entry.meta["title"].split())
         metrics = common_usage if scope == COMMON else local_usage
         if scope == COMMON and usage_counts is not None:
-            count = " | 共通の全体集計はstatus --learningで確認"
+            count = ""  # The global count would need every project's tasks.
+        elif metrics is None:
+            count = " | 利用実績を表示できません"
         else:
-            count = " | 利用実績を表示できません" if metrics is None else (
-                " | 使用 {} | 有用 {} | 非有用 {} | 未評価 {}".format(*metrics[ident]))
-        out(f"{ident} | {scope} | {title} | {entry.meta['evidence']} | {display_summary(entry)} | {entry.rel}" + count)
+            used, helped, not_helped, unrated = metrics[ident]
+            count = (f" | 使用 {used} | 有用 {helped}" + (f" | 非有用 {not_helped}" if not_helped else "")
+                     + (f" | 未評価 {unrated}" if unrated else ""))
+        entry = records[ident]
+        out(f"- {headline(entry)} | {evidence(entry)}{shared}{count} | {ident}")
     if len(rows) > LIMIT:
         out("Focus overflow; remove these or other local IDs: "
             + ", ".join(row["id"] for _, row in rows[LIMIT:]))
@@ -181,7 +199,7 @@ def show(root, project, out):
     entries, _ = load_all(root)
     render(root, states, record_map(entries), project, out)
     from . import proposal
-    proposal.show(root, project, out)
+    proposal.show(root, project, record_map(entries), out)
 
 
 def validate(root, entries):

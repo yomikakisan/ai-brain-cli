@@ -172,8 +172,7 @@ def show_open_tasks(root, project, limit, out):
     suffix = f" (表示 {limit}/{count})" if count > limit else ""
     out(f"未完了タスク: {count}{suffix}")
     for ident, value in opened[:limit]:
-        goal = " ".join(value["goal"].split())
-        out(f"タスク | {ident} | {value['to'] or '担当なし'} | {goal}")
+        out(f"- {focus.one_line(value['goal'])} | {value['to'] or '担当なし'} | {ident}")
 
 
 def safe_record(root, entry):
@@ -211,9 +210,9 @@ def used_record(root, records, ident, project):
         return False
 
 
-def handoff_valid(root, entry, project, recipient=None):
+def handoff_valid(root, entry, project, recipient=None, status="active"):
     return (safe_record(root, entry) and not checks.validate_entry(entry)
-            and entry.meta["status"] == "active" and entry.meta.get("project") == project
+            and entry.meta["status"] == status and entry.meta.get("project") == project
             and "handoff" in entry.meta["tags"]
             and (recipient is None or "to-" + recipient in entry.meta["tags"]))
 
@@ -233,11 +232,64 @@ def latest_handoffs(root, entries, project, recipient=None):
         entry.id), reverse=True)
 
 
+def unreceived_handoffs(root, entries, project, recipient, received):
+    """Every approved handoff no finished, assigned task has read, newest first.
+
+    The page and begin share this, so what a person sees is what an agent gets.
+    """
+    return sorted((entry for entry in entries
+                   if handoff_valid(root, entry, project, recipient) and entry.id not in received),
+                  key=transfer.recorded_order, reverse=True)
+
+
+def received_handoffs(project_tasks):
+    """Handoffs an assigned task explicitly used and finished with."""
+    return {ident for t in project_tasks.values()
+            if t["status"] == "finished" and t["to"] is not None
+            for ident in t["handoffs"]}
+
+
+def show_open_handoffs(root, entries, project, recipient, limit, out):
+    """What still needs a reader: unapproved ones first, then unreceived ones."""
+    waiting = [entry for entry in entries
+               if handoff_valid(root, entry, project, recipient, "candidate")]
+    waiting.sort(key=transfer.recorded_order, reverse=True)
+    try:
+        received = received_handoffs(load_tasks(root, project)[project])
+    except (OSError, ValueError, TypeError):
+        received = set()  # The task section already reports the broken record.
+    rows = [(entry, "未承認 | ") for entry in waiting]
+    rows += [(entry, "") for entry in unreceived_handoffs(root, entries, project, recipient, received)]
+    out(f"引き継ぎ: {len(rows)}" + (f" (表示 {limit}/{len(rows)})" if len(rows) > limit else ""))
+    for entry, state in rows[:limit]:
+        out(handoff_row(entry, state))
+
+
+def handoff_row(entry, state=""):
+    route = transfer.handoff_route(entry)
+    direction = f"{route[1]} → {route[2]}" if route else "宛先不明"
+    following = focus.one_line(sections(entry.body)[schema.SECTIONS[3]])
+    return f"- {state}{focus.one_line(entry.meta['title'])} | {direction} | 次: {following} | {entry.id}"
+
+
 def show_handoff(entry, out):
     out("Handoff: " + entry.id + " | " + " ".join(entry.meta["title"].split()))
     values = sections(entry.body)
     for label, key in zip(("Done", "Route", "Checks", "Next", "Blockers"), schema.SECTIONS):
         out(f"{label}: {values[key]}")
+
+
+def show_handoffs(entries, out):
+    # Keep the same compact rows as status when the backlog exceeds its
+    # usual five rows. Do not hide any ID or automatically mark it received.
+    if len(entries) > 5:
+        out(f"引き継ぎ: {len(entries)}")
+        for entry in entries:
+            out(handoff_row(entry))
+        out("Details: brain recall ID")
+    else:
+        for entry in entries:
+            show_handoff(entry, out)
 
 
 def store(root, project, task, value, dry, out):
@@ -257,8 +309,8 @@ def begin(args, root, today, tasks, records, out):
     if old is not None and old["status"] == "finished":
         focus.render(root, focus_states, records, project, out, usage(root, project, tasks))
         out("Task already finished: " + task)
-        for entry in latest_handoffs(root, (records.get(ident) for ident in old["handoffs"]), project):
-            show_handoff(entry, out)
+        show_handoffs(unreceived_handoffs(
+            root, (records.get(ident) for ident in old["handoffs"]), project, None, ()), out)
         return
     value = dict(old) if old else dict(
         schema_version=1, goal=goal, to=args.to, status="started", started_on=today.isoformat(),
@@ -267,23 +319,20 @@ def begin(args, root, today, tasks, records, out):
     if args.to is not None:
         value["to"] = args.to
     recipient = value["to"]
-    latest = latest_handoffs(root, records.values(), project, recipient)
-    received = {ident for t in project_tasks.values()
-                if t["status"] == "finished" and t["to"] is not None
-                for ident in t["handoffs"]}
-    displayed = [(entry, entry.id in received and entry.id not in value["handoffs"])
-                 for entry in latest]
-    for entry, elsewhere in displayed:
-        if not elsewhere and recipient is not None and entry.id not in value["handoffs"]:
-            value["handoffs"] = [*value["handoffs"], entry.id]
+    elsewhere = received_handoffs(project_tasks) - set(value["handoffs"])
+    handoffs = unreceived_handoffs(root, records.values(), project, recipient, elsewhere)
+    if recipient is not None:
+        value["handoffs"] = [*value["handoffs"], *(entry.id for entry in handoffs
+                                                   if entry.id not in value["handoffs"])]
     if value != old:
         store(root, project, task, value, args.dry_run, out)
     focus.render(root, focus_states, records, project, out, usage(root, project, tasks))
-    for entry, elsewhere in displayed:
-        if elsewhere:
+    show_handoffs(handoffs, out)
+    if handoffs and recipient is not None:
+        out("Receipt at finish: --used ID only for handoffs actually used.")
+    for entry in latest_handoffs(root, records.values(), project, recipient):
+        if entry.id in elsewhere:
             out("受け取り済みの引き継ぎ：" + " ".join(entry.meta["title"].split()))
-        else:
-            show_handoff(entry, out)
     out(("Preview: " if args.dry_run else "Task started: ") + task)
 
 
@@ -298,12 +347,27 @@ def finish(args, root, today, tasks, records, out):
     if candidate:
         ids([candidate])
     used, helped, not_helped = map(ids, (args.used, args.helped, args.not_helped))
+    # Showing a handoff at begin is not receiving its work. Only IDs explicitly
+    # used at finish are receipts; keep them separate from lesson-use counts.
+    handoffs = [ident for ident in used if ident in old["handoffs"] or
+                (ident in records and isinstance(records[ident].meta.get("tags"), list)
+                 and "handoff" in records[ident].meta["tags"])]
+    used = [ident for ident in used if ident not in handoffs]
+    if old["status"] == "finished":
+        # Old vaults did not pass handoff IDs at finish. Preserve their recorded
+        # receipts on an idempotent repeat; never replace a completed receipt.
+        if handoffs and set(handoffs) != set(old["handoffs"]):
+            raise ValueError("Completed task differs; cannot overwrite")
+        handoffs = old["handoffs"]
+    elif handoffs and (old["to"] is None or not all(
+            handoff_valid(root, records.get(ident), project, old["to"]) for ident in handoffs)):
+        raise ValueError("Used handoffs must be approved and addressed to the assigned agent in this project")
     if not set(helped + not_helped) <= set(used) or set(helped) & set(not_helped):
         raise ValueError("Helpful/not helpful must be distinct subsets of used IDs")
     evidence = line(args.evidence, bool(helped))
     value = dict(old, status="finished", finished_on=old["finished_on"] or today.isoformat(),
                  checks=line(args.checks), used=used, helped=helped, not_helped=not_helped,
-                 evidence=evidence, candidate=candidate)
+                 evidence=evidence, candidate=candidate, handoffs=handoffs)
     if old["status"] == "finished":
         if value != old:
             raise ValueError("Completed task differs; cannot overwrite")

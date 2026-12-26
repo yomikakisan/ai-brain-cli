@@ -261,7 +261,7 @@ AI Brainに記録された実績の二重取得に関するレビュー結果を
 
 - 次の担当者がいればhandoffで完了内容、確認結果、残作業を伝える。
 - 将来の判断を変える知見だけrememberまたはmistakeで候補を最大1件作る。なければ追加しない。
-- brain loop finish --project demo-game --task TASK --checks CHECKS を実行し、実際に使った知見・有用性・根拠と、あれば候補IDを記録する。
+- brain loop finish --project demo-game --task TASK --checks CHECKS を実行し、実際に使った知見・有用性・根拠、実際に使った宛先一致の引き継ぎ（--used ID）と、あれば候補IDを記録する。表示だけでは受領にならない。
 - finishの案内に従う。候補も未決提案もなければ終了。未決提案があれば人の判断を待つ。新候補が有用ならslim --proposeをプレビューし、理由と必要な入れ替え対象を明示する。
 - 提案の保存（--propose --apply）は承認ではない。7件の確定、昇格、保管・復元は人が判断する。
 
@@ -303,7 +303,7 @@ Museなど、指示ファイルを自動で読み込めない環境には同じ�
 `recall` は Unicode 正規化と大文字小文字の統一後のキーワード検索であり、翻訳や類義語検索はしません。
 
 0.5.0では `brain slim --project demo-game` で共通＋個別の常時参照を最大7件表示できます。
-作業前にslimを読み、`brain status --project demo-game --learning` で同じ一覧・未決提案・未完了タスク・引き継ぎの向きをまとめて確認できます。
+作業前にslimを読み、`brain status --project demo-game --learning` で同じ一覧・未決提案・未完了タスク・まだ使われていない引き継ぎを1枚で確認できます。
 選択・入れ替えはそのまま実行するとプレビュー、明示的な `--apply` は人が確認した場合だけ使います。
 導入・更新方法と具体例は [README](../README.ja.md#常時参照を7件に絞る050) を参照してください。
 従来のv0.4.1などで既存vaultを利用していた場合も、原本の移行は不要です。

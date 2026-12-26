@@ -54,8 +54,8 @@ class SlimTest(TestCase):
         self.call("promote", ident)
         original = (self.root/"lessons"/"failure"/(ident+".md")).read_bytes()
         self.apply("demo", "--add", ident)
-        row = next(x for x in self.slim().splitlines() if x.startswith(ident+" |"))
-        self.assertIn("画面が白い → ファイル名に版番号を付ける", row)
+        row = next(x for x in self.slim().splitlines() if x.endswith("| "+ident))
+        self.assertEqual("- 表示不良: 画面が白い → ファイル名に版番号を付ける | 観測 | 使用 0 | 有用 0 | "+ident, row)
         self.assertEqual(original,(self.root/"lessons"/"failure"/(ident+".md")).read_bytes())
 
     def test_corrupt_unrelated_focus_does_not_block_scoped_view(self):
@@ -127,7 +127,7 @@ class SlimTest(TestCase):
         self.apply("common", "--add", shared)  # already local: no extra slot
         view = self.slim()
         self.assertIn("7/7", view)
-        self.assertEqual(sum(line.startswith(shared + " |") for line in view.splitlines()), 1)
+        self.assertEqual(sum(line.endswith("| " + shared) for line in view.splitlines()), 1)
         extra = self.note("Shared B", "null")
         before = snapshot(self.root)
         self.apply("common", "--add", extra, success=False)
