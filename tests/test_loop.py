@@ -81,15 +81,16 @@ class LoopTest(TestCase):
         for ident,title in handoffs:
             self.assertIn("Handoff: "+ident,out)
             self.assertIn(title,out)
-        self.finish("login")
+        login = handoffs[1][0]
+        self.finish("login", "demo", "--used", login)
         out = self.begin("menu",goal="メニュー")
-        self.assertNotIn("古いメニュー修正",out)
-        for ident,title in handoffs:
-            self.assertIn("受け取り済みの引き継ぎ："+title,out)
-            self.assertNotIn("Handoff: "+ident,out)
+        self.assertIn("Handoff: "+old,out)
+        self.assertIn("Handoff: "+handoffs[0][0],out)
+        self.assertIn("受け取り済みの引き継ぎ："+handoffs[1][1],out)
+        self.assertNotIn("Handoff: "+login,out)
         out = self.begin("login",goal="ログイン")
-        for ident,_ in handoffs:
-            self.assertIn("Handoff: "+ident,out)
+        self.assertIn("Handoff: "+login,out)
+        self.assertNotIn("Handoff: "+old,out)
 
     def test_cross_branch_duplicate_candidate_does_not_block_gamma(self):
         if not shutil.which("git"):
@@ -302,7 +303,7 @@ class LoopTest(TestCase):
     def test_handoff_title_survives_other_completion_and_own_resume(self):
         ident=self.handoff()
         self.assertIn("Continue menu change",self.begin("typo"))
-        self.finish("typo")
+        self.finish("typo","demo","--used",ident)
         out=self.begin("menu")
         self.assertIn("受け取り済みの引き継ぎ：Menu",out)
         self.assertNotIn("Continue menu change",out)
@@ -315,7 +316,7 @@ class LoopTest(TestCase):
         self.finish("no-to")
         self.assertIn(ident,self.begin("one",recipient="claude-code"))
         self.assertIn(ident,self.begin("two",recipient="claude-code"))
-        self.finish("one")
+        self.finish("one","demo","--used",ident)
         self.assertIn("Continue menu change",self.begin("two",recipient="claude-code"))
         self.assertIn("受け取り済みの引き継ぎ：Menu",self.begin("three",recipient="claude-code"))
         self.assertNotIn(ident,self.begin("different",recipient="dots"))
@@ -529,13 +530,71 @@ class LoopTest(TestCase):
             self.assertIn(ident, self.page())
         # One that arrives while the task runs has not been read by it.
         late = self.handoff("Arrived later")
-        self.finish()
+        self.finish("work", "demo", "--used", menu)
         out = self.page()
-        self.assertIn("引き継ぎ: 1\n- Arrived later", out)
+        self.assertIn("引き継ぎ: 2\n- Arrived later", out)
+        self.assertIn(sound, out)
+        self.assertNotIn(menu, out)
         self.assertIn(late, self.begin("next"))
         history = self.call("status", "--project", "demo")
         for ident in (menu, sound, late):
             self.assertIn(ident, history)
+
+    def test_many_handoffs_are_listed_compactly_without_hiding_ids(self):
+        handoffs = [self.handoff(f"Separate handoff {i}") for i in range(8)]
+        out = self.begin("many")
+        self.assertIn("引き継ぎ: 8", out)
+        for ident in handoffs:
+            self.assertEqual(sum(line.endswith("| " + ident) for line in out.splitlines()), 1)
+        self.assertNotIn("Done: Menu partly implemented", out)
+        self.assertIn("--used ID", out)
+
+    def test_display_only_never_receives_a_handoff(self):
+        menu = self.handoff("Menu width")
+        sound = self.handoff("Sound twice")
+        self.begin("look")
+        self.finish("look")
+        self.assertIn(menu, self.page())
+        self.assertIn(sound, self.page())
+        data = json.loads(self.task("demo", "look").read_text(encoding="utf-8"))
+        self.assertEqual(data["handoffs"], [])
+
+    def test_only_explicit_used_handoff_is_received_and_not_counted_as_lesson(self):
+        menu, sound = self.handoff("Menu width"), self.handoff("Sound twice")
+        lesson = self.note("Layout criterion")
+        self.pin("demo", lesson)
+        self.begin("menu", goal="Fix only the menu")
+        self.finish("menu", "demo", "--used", menu, "--used", lesson)
+        data = json.loads(self.task("demo", "menu").read_text(encoding="utf-8"))
+        self.assertEqual(data["handoffs"], [menu])
+        self.assertEqual(data["used"], [lesson])
+        self.assertIn("未評価 1", self.stats("demo", lesson))
+        self.assertNotIn(menu, self.page())
+        self.assertIn(sound, self.page())
+        before = snapshot(self.root)
+        self.finish("menu", "demo", "--used", menu, "--used", lesson)
+        self.finish("menu", "demo", "--used", sound, "--used", lesson, success=False)
+        self.assertEqual(before, snapshot(self.root))
+
+    def test_receipt_requires_approved_handoff_and_matching_assignee(self):
+        menu = self.handoff("Menu width")
+        wrong = self.handoff("Sound for another agent", "claude-code")
+        self.call("handoff", "--project", "demo", "--agent", "dots", "--to", "codex",
+                  "--title", "Unapproved", "--done", "Half", "--next", "Finish",
+                  "--checks", "None", "--no-git")
+        [pending] = (self.root / "inbox").glob("*.md")
+        self.begin("unassigned", recipient=None)
+        before = snapshot(self.root)
+        self.finish("unassigned", "demo", "--used", menu, success=False)
+        self.assertEqual(before, snapshot(self.root))
+        self.begin("work")
+        before = snapshot(self.root)
+        for ident in (wrong, pending.stem):
+            self.finish("work", "demo", "--used", ident, success=False)
+        self.finish("work", "demo", "--used", menu, "--helped", menu,
+                    "--evidence", "Used it", success=False)
+        self.assertEqual(before, snapshot(self.root))
+        self.assertIn("未承認", self.page())
 
     def test_late_approval_of_an_older_handoff_still_reaches_the_next_task(self):
         self.call("handoff", "--project", "demo", "--agent", "dots", "--to", "codex", "--title", "Older",
@@ -547,7 +606,7 @@ class LoopTest(TestCase):
         begun = self.begin()
         self.assertIn(newer, begun)
         self.assertNotIn(older, begun)
-        self.finish()
+        self.finish("work", "demo", "--used", newer)
         self.call("promote", older)
         self.assertIn("引き継ぎ: 1\n- Older", self.page())
         self.assertIn("Handoff: " + older, self.begin("next"))

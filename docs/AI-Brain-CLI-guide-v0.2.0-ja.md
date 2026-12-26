@@ -261,7 +261,7 @@ AI Brainに記録された実績の二重取得に関するレビュー結果を
 
 - 次の担当者がいればhandoffで完了内容、確認結果、残作業を伝える。
 - 将来の判断を変える知見だけrememberまたはmistakeで候補を最大1件作る。なければ追加しない。
-- brain loop finish --project demo-game --task TASK --checks CHECKS を実行し、実際に使った知見・有用性・根拠と、あれば候補IDを記録する。
+- brain loop finish --project demo-game --task TASK --checks CHECKS を実行し、実際に使った知見・有用性・根拠、実際に使った宛先一致の引き継ぎ（--used ID）と、あれば候補IDを記録する。表示だけでは受領にならない。
 - finishの案内に従う。候補も未決提案もなければ終了。未決提案があれば人の判断を待つ。新候補が有用ならslim --proposeをプレビューし、理由と必要な入れ替え対象を明示する。
 - 提案の保存（--propose --apply）は承認ではない。7件の確定、昇格、保管・復元は人が判断する。
 
