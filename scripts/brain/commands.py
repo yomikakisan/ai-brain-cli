@@ -39,9 +39,9 @@ class BrainError(Exception):
 
 
 def _write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
+    # Generated files must be either completely present or still absent/old
+    # if init or index is stopped before the replacement.
+    transaction._atomic_write(path, text.encode("utf-8"))
 
 
 # ---- init ----
