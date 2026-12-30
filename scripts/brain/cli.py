@@ -84,6 +84,9 @@ def main(argv: list[str] | None = None, out=None) -> int:
         if any((root / folder).is_symlink() for folder in (*s.ENTRY_DIRS, "templates", ".githooks")):
             raise c.BrainError("Symlinked vault directories are unsupported")
         if args.cmd in READING and not getattr(args, "apply", False):
+            if not root.is_dir():
+                raise c.BrainError([f"知見の保存場所がありません: {root}",
+                                    "--root か BRAIN_ROOT で正しい場所を指定します。新しく作るなら brain init を実行します"])
             transaction.check_idle(root)  # Commands that save wait for the lock instead.
         if args.cmd in transfer.COMMANDS:
             transfer.run(args, root, today, out)

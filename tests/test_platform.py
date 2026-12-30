@@ -245,10 +245,11 @@ main(sys.argv[1:])
 
     def test_interrupted_index_preserves_previous_contents(self):
         index = self.root / "INDEX.md"
-        original = index.read_bytes()
         source = self.draft("New criterion", "knowledge-20261206-dots-aaaaaa")
         self.assertEqual(run(self.root, "add", "--from", str(source))[0], 0)
         self.assertEqual(run(self.root, "promote", "knowledge-20261206-dots-aaaaaa")[0], 0)
+        original = b"edited by hand"
+        index.write_bytes(original)
         self.interrupt_generated_write(self.root, "INDEX.md", "index")
         self.assertEqual(index.read_bytes(), original)
         self.assertEqual(run(self.root, "index")[0], 0)

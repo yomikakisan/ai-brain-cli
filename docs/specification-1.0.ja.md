@@ -16,7 +16,7 @@
 | `state/projects/作品/tasks/作業.json` | `schema_version`、`goal`、`to`、`status`、`started_on`、`finished_on`、`checks`、`used`、`helped`、`not_helped`、`evidence`、`candidate`、`handoffs` |
 | `state/projects/作品/proposals/ID.json` | `schema_version`、`candidate`、`candidate_hash`、`remove`、`reason`、`created`、`snapshot`、`decision`、`decided_on`、`selected` |
 | `skills/名前/SKILL.md`、`references.md` | 手順書（あれば保持）と、生成される一覧 |
-| `INDEX.md` | 生成される承認済み記録の一覧 |
+| `INDEX.md` | 生成される承認済み記録の一覧。承認済みの記録が変わるコマンドが、同じ書き込みの中で更新する |
 | `.brain-transaction.json`、`.brain-transaction.lock` | 書き込み中と、中断したあとだけ存在する |
 
 `schema_version` はすべて `1` です。
@@ -37,6 +37,8 @@
 ## 公開コマンドと別名
 
 `brain [--root PATH] コマンド` の形です。終了コードは 0 が成功、1 が拒否または失敗、2 が指定の誤りです。
+読み取りのコマンド（`status`、`context`、`recall`、`network`、`validate`、`dedup`、`--apply` のない `slim`）は、
+保存庫のフォルダがないときも 1 で終わります。
 
 | コマンド | 保存するとき |
 |---|---|
@@ -60,15 +62,23 @@
 ## 0.4.1以降からの更新
 
 1. 保存庫を使うほかのAIを止め、保存庫をコミットするか複製します。
-2. ソースの作業フォルダで `git fetch --tags`、`git checkout v1.0.0` のあと、これまでと同じ仮想環境で
+2. ソースの作業フォルダで `git fetch --tags`、`git checkout v1.1.0` のあと、これまでと同じ仮想環境で
    `python -m pip install .` を実行します。保存庫を共有するすべての場所で行います。
-3. `brain --root PATH validate` を実行します。ファイルの変換は不要です。
+3. `brain --root PATH validate` を実行します。ファイルの変換は不要です。1.0.0以前からの更新では、
+   `INDEX.md` が古いことがあるので、`brain --root PATH index` も1回実行します。
 4. `init` は既存のファイルを上書きしません。
    [同梱の AGENTS.md](../scripts/brain/defaults/AGENTS.md) の新しい案内を自分の指示文に追記し、
    保存庫の `.gitignore` に `.brain-transaction.json` と `.brain-transaction.lock` がなければ加えます。
+   全プロジェクトで作業前に `INDEX.md` を開かせるには、
+   [この文](../README.ja.md#作業の前にaiに目次を開かせる)を1回貼ります。
 
 変わって見える点:
 
+- 1.0.0から1.1.0: `promote`、`slim --archive`、`restore`、`decide` の採用は、記録と一緒に `INDEX.md` を
+  更新し、なければ作ります。以前は `brain index` を実行するまで古いままでした。手で編集したあとは、今も `brain index` が必要です。
+- 1.0.0から1.1.0: 読み取りのコマンドは、保存庫のフォルダがないと、探した場所を示して終了コード 1 で終わります。
+  以前は空の保存庫と同じ答えを出し、終了コード 0 でした。フォルダがあって中身が空の場合と、
+  保存するコマンドがフォルダを作る動きは変わりません。
 - 0.6〜0.8から: 作業で引き継ぎを表示しただけでは、受け取り済みになりません。実際に使ったものを
   `loop finish --used ID` で指定します（更新前に開始した作業も同じです）。終了済み作業の受け取り記録は残ります。
 - 以前に `project: common` で保存した知見は、共通の知見として使えません。その知見の提案が未決なら、

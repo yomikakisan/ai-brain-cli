@@ -226,6 +226,7 @@ def plan_promotion(root: Path, entry_id: str, today: date, skill=None):
 
 def cmd_promote(root: Path, entry_id: str, today: date, dry_run: bool, out, skill=None) -> Path:
     entry, pending = plan_promotion(root, entry_id, today, skill)
+    pending.update(index_change(root, entry))
     transaction.apply(root, pending, dry_run, out)
     out(("[dry-run] " if dry_run else "") + f"移動: inbox/{entry_id}.md → {entry.rel}（status: active）")
     if not dry_run:
@@ -355,7 +356,7 @@ def render_index(entries: list[Entry]) -> str:
     if not active:
         lines += ["まだ有効な知見はありません。", ""]
     for cat in s.CATEGORIES:
-        group = sorted((e for e in active if e.meta.get("category") == cat), key=lambda e: e.id)
+        group = sorted((e for e in active if e.meta.get("category") == cat), key=lambda e: (e.id, e.rel))
         if not group:
             continue
         lines += [f"## {cat}", "", "| ID | タイトル | 根拠 | 更新日 | 要点 |", "|---|---|---|---|---|"]
@@ -365,6 +366,12 @@ def render_index(entries: list[Entry]) -> str:
                          f"| {_cell(m.get('updated'))} | {_cell(summary_line(e.body))} |")
         lines.append("")
     return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def index_change(root: Path, pending: Entry | None = None, exclude=()) -> dict[Path, bytes]:
+    """INDEX.md as it will be once pending is saved and the excluded IDs are gone."""
+    entries = [e for e in load_all(root)[0] if e.id not in exclude]
+    return {root / "INDEX.md": render_index(entries + ([pending] if pending else [])).encode("utf-8")}
 
 
 def cmd_index(root: Path, dry_run: bool, out) -> None:
