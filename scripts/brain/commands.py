@@ -339,7 +339,7 @@ def cmd_search(root: Path, terms, status, limit, category, tag, project, out) ->
 # ---- index ----
 
 def _cell(v) -> str:
-    return str(v).replace("|", "\\|").replace("\n", " ").strip()
+    return str(v).replace("|", "\\|").replace("\r\n", " ").replace("\r", " ").replace("\n", " ").strip()
 
 
 def render_index(entries: list[Entry]) -> str:

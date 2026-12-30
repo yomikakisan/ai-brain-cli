@@ -82,7 +82,8 @@ brain recall cache --project demo
 ```
 
 `INDEX.md` in the vault lists every approved record. Approving, archiving and restoring
-update it. Run `brain index` only after editing or moving approved records by hand.
+update it. Run `brain index` once after editing or moving approved records by hand,
+and once after updating from 1.0.0 or earlier.
 
 ## Have agents read it before work
 

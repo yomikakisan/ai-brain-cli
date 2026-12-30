@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import test_slim
 from brain import transaction
-from test_brain import run, snapshot
+from test_brain import LESSON, run, snapshot
 
 
 class IndexTest(TestCase):
@@ -52,6 +52,15 @@ class IndexTest(TestCase):
         self.listed(old, absent=[new])
         self.call("decide", proposal, "--project", "demo", "--accept", "--apply")
         self.listed(new, absent=[old])
+
+    def test_title_with_line_breaks_stays_current_after_promote(self):
+        draft = self.write("draft.md", LESSON.format(title="Plain", point="Criterion", evidence="tested")
+                           .replace("title: Plain", r'title: "First\r\nSecond"'))
+        self.call("remember", "--draft", str(draft), "--agent", "codex")
+        [candidate] = (self.root / "inbox").glob("*.md")
+        self.call("promote", candidate.stem)
+        self.listed(candidate.stem)
+        self.assertIn("| First Second |", (self.root / "INDEX.md").read_text(encoding="utf-8"))
 
     def test_vault_without_an_index_gets_one(self):
         (self.root / "INDEX.md").unlink()

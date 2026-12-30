@@ -81,8 +81,9 @@ Differences you may notice:
   `INDEX.md` together with the records, and create it if it is missing. Before, it stayed
   old until `brain index`. After hand edits, `brain index` is still needed.
 - From 1.0.0 to 1.1.0: reading commands exit with 1 and name the folder when the vault does not
-  exist. Before, they answered as if it were empty, with exit code 0. An existing empty
-  folder still works, and commands that save still create the folder.
+  exist. Before, some of them (`status`, `context`, `recall`, `validate`, `dedup` and the `slim`
+  list) answered as if it were empty, with exit code 0. An existing empty folder still
+  works, and commands that save still create the folder.
 - From 0.6 to 0.8: showing a handoff in a task no longer counts as receiving it. Name the
   ones you actually used with `loop finish --used ID`, including in tasks begun before
   updating. Receipts of finished tasks are kept.
