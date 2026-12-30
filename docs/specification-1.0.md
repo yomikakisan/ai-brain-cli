@@ -16,7 +16,7 @@ A vault is a folder of UTF-8 files (`--root`, `BRAIN_ROOT`, or `./.brain`).
 | `state/projects/PROJECT/tasks/TASK.json` | `schema_version`, `goal`, `to`, `status`, `started_on`, `finished_on`, `checks`, `used`, `helped`, `not_helped`, `evidence`, `candidate`, `handoffs` |
 | `state/projects/PROJECT/proposals/ID.json` | `schema_version`, `candidate`, `candidate_hash`, `remove`, `reason`, `created`, `snapshot`, `decision`, `decided_on`, `selected` |
 | `skills/NAME/SKILL.md`, `references.md` | Guide (kept if it exists) and generated list |
-| `INDEX.md` | Generated list of approved records |
+| `INDEX.md` | Generated list of approved records, updated in the same write as any command that changes which records are approved |
 | `.brain-transaction.json`, `.brain-transaction.lock` | Present only during a write or after an interrupted one |
 
 All `schema_version` values are `1`.
@@ -40,7 +40,8 @@ and equals the file name.
 ## Commands and aliases
 
 `brain [--root PATH] COMMAND`. Exit code 0 is success, 1 is a refused or failed operation,
-2 is a usage error.
+2 is a usage error. A reading command also exits with 1 when the vault folder does not exist:
+`status`, `context`, `recall`, `network`, `validate`, `dedup`, and `slim` without `--apply`.
 
 | Command | Saves |
 |---|---|
@@ -64,16 +65,25 @@ Printed text is for people and agents to read. Its wording may change; do not pa
 ## Updating from 0.4.1 or later
 
 1. Stop other agents that use the vault, and commit or copy the vault.
-2. In the source checkout: `git fetch --tags`, `git checkout v1.0.0`, `python -m pip install .`
+2. In the source checkout: `git fetch --tags`, `git checkout v1.1.0`, `python -m pip install .`
    in the same virtual environment as before. Do this wherever the vault is shared.
-3. Run `brain --root PATH validate`. No files need converting.
+3. Run `brain --root PATH validate`. No files need converting. When coming from 1.0.0 or earlier,
+   also run `brain --root PATH index` once, because `INDEX.md` may be out of date.
 4. `init` never overwrites your files. Copy new guidance from the
    [packaged AGENTS.md](../scripts/brain/defaults/AGENTS.md) into your instructions, and
    add `.brain-transaction.json` and `.brain-transaction.lock` to the vault's `.gitignore`
-   if they are missing.
+   if they are missing. To have agents open `INDEX.md` before work in every project, paste
+   [this instruction](../README.md#have-agents-read-it-before-work) once.
 
 Differences you may notice:
 
+- From 1.0.0 to 1.1.0: `promote`, `slim --archive`, `restore` and an accepted `decide` update
+  `INDEX.md` together with the records, and create it if it is missing. Before, it stayed
+  old until `brain index`. After hand edits, `brain index` is still needed.
+- From 1.0.0 to 1.1.0: reading commands exit with 1 and name the folder when the vault does not
+  exist. Before, some of them (`status`, `context`, `recall`, `validate`, `dedup` and the `slim`
+  list) answered as if it were empty, with exit code 0. An existing empty folder still
+  works, and commands that save still create the folder.
 - From 0.6 to 0.8: showing a handoff in a task no longer counts as receiving it. Name the
   ones you actually used with `loop finish --used ID`, including in tasks begun before
   updating. Receipts of finished tasks are kept.

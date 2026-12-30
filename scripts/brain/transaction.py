@@ -44,6 +44,8 @@ def _safe(root: Path, rel: str) -> Path:
 def _allowed(rel: str) -> bool:
     if not isinstance(rel, str) or "\\" in rel:
         return False
+    if rel == "INDEX.md":
+        return True
     p = PurePosixPath(rel)
     if len(p.parts) == 3 and p.parts[0] == "skills":
         return (len(p.parts[1]) <= 64 and bool(schema.PROJECT_RE.fullmatch(p.parts[1]))

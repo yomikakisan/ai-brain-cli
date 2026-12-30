@@ -5,7 +5,7 @@ import hashlib
 import json
 from datetime import date
 
-from . import checks, focus, schema, skills, transaction
+from . import checks, commands, focus, schema, skills, transaction
 from .entry import load_all, Entry, parse_text, ParseError, entry_paths
 
 
@@ -115,6 +115,7 @@ def run_archive(args, root, today, out):
         changes, affected = archive_changes(root, entry, states, today, args.reason)
         if any(t.startswith("skill=") for t in entry.meta["tags"]):
             changes.update({p: v.encode("utf-8") for p,v in skills.plan(root, exclude={entry.id}).items()})
+        changes.update(commands.index_change(root, exclude={entry.id}))
         out(f"Archive: {entry.id} | {args.reason} | affected focus: {', '.join(affected) or 'none'}")
         transaction.apply(root, changes, not args.apply, out)
         out("Archived" if args.apply else "Preview only; a human must review and use --apply")
@@ -137,6 +138,7 @@ def run_restore(args, root, out):
         changes = {entry.path: raw, src: None, meta: None}
         if entry.meta["status"] == "active" and any(t.startswith("skill=") for t in entry.meta["tags"]):
             changes.update({p: v.encode("utf-8") for p,v in skills.plan(root, entry).items()})
+        changes.update(commands.index_change(root, entry))
         out(f"Restore: {entry.id} | {info['archived_on']} | {info['reason']} | {entry.rel}")
         transaction.apply(root, changes, not args.apply, out)
         out("Restored (not pinned)" if args.apply else "Preview only; a human must review and use --apply")

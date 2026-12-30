@@ -227,18 +227,21 @@ def decide(args,root,today,out):
             target=selected_states(states,project,entry.id,hashlib.sha256(raw).hexdigest(),old,
                                    may_archive(root,records,project,old))
             changes.update(promotion)
+            archived=set()
             if old:
                 retiring=records.get(old)
                 # Common source selected by one project may be unpinned, not globally forgotten.
                 if may_archive(root,records,project,old):
                     retiring_changes,affected=archive.archive_changes(root,retiring,target,today,"Replaced by proposal: "+args.id)
                     changes.update(retiring_changes)
+                    archived.add(old)
                     if any(t.startswith("skill=") for t in retiring.meta["tags"]):
                         changes.update({path:content.encode("utf-8") for path,content in
                                         skills.plan(root,exclude={old}).items()})
                     out("Archive removed record: "+old+" | affected focus: "+(", ".join(affected) or project))
                 else:
                     out("Unpin only (source retained or unavailable): "+old)
+            changes.update(commands.index_change(root,promoted,archived))
             changes[focus.path_for(root,project)]=archive.json_bytes({"schema_version":1,"focus":target[project]})
             out(f"Accept: {entry.id} | remove: {old or 'none'}")
             p.update(decision="accepted",decided_on=today.isoformat(),selected=old)
